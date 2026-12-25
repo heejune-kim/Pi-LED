@@ -2,7 +2,7 @@
 
   python3 tools/media/find_duplicates.py
 완전히 같은 데이터와, 시간 평균 그림이 거의 같은 쌍을 보여 준다. 좌우 두 그림 클립은
-반쪽씩 비교한다. 색만 바꾼 같은 무늬는 잡지 못한다. 지우려면 manage_clips.py remove.
+반쪽씩 비교한다. 결과는 후보일 뿐이다(표정만 다른 얼굴도 잡힌다). 색만 바꾼 같은 무늬는 못 잡는다. 지우려면 manage_clips.py remove.
 """
 import argparse
 import hashlib
@@ -57,7 +57,7 @@ def similar(pictures, limit):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--limit', type=float, default=0.15, help='상대 차이. 작을수록 엄격')
+    ap.add_argument('--limit', type=float, default=0.06, help='상대 차이. 작을수록 엄격')
     ap.add_argument('--clips', default=str(ROOT / 'content' / 'clips'))
     args = ap.parse_args(argv)
     identical, pictures = scan(Path(args.clips))
