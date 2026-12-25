@@ -24,14 +24,16 @@ _ICONS = {
 _COLORS = {'drop': (60, 150, 255), 'rain': (80, 160, 255), 'snow': (220, 235, 255),
            'cold': (110, 190, 255), 'hot': (255, 120, 40), 'swing': (255, 190, 60)}
 
-# 그래프: 머리줄 0~8, 선 10~23, 비·눈 25, 시각 27~31.
-_TOP, _BOTTOM = 10, 23
+# 그래프: 최고 숫자 1~5, 선 7~17, 최저 숫자 19~23, 비·눈 25, 시각 27~31. 날짜는 빈 쪽 위 모서리.
+_TOP, _BOTTOM = 7, 17
 MIN_SPAN = 10.0               # 세로축 최소 폭(℃). 작은 변화가 급변처럼 보이지 않게.
 DRAW_S = 1.2
 _SCALE = ((-10, (70, 110, 255)), (0, (90, 200, 255)), (10, (80, 230, 170)),
           (20, (210, 230, 60)), (27, (255, 160, 30)))
-_DIGITS = {'1': '010110010010111', '2': '111001111100111', '6': '111100111101111',
-           '8': '111101111101111'}
+_DIGITS = {'0': '111101101101111', '1': '010110010010111', '2': '111001111100111',
+           '3': '111001111001111', '4': '101101111001001', '5': '111100111001111',
+           '6': '111100111101111', '7': '111001001001001', '8': '111101111101111',
+           '9': '111101111001111', '-': '000000111000000'}
 
 
 def draw_icon(frame, x, y, name):
@@ -65,12 +67,12 @@ def value_at(curve, hour):
     return previous[1]
 
 
-def _mini(frame, x, y, text):
-    """3x5 숫자(시각 눈금용)."""
+def _mini(frame, x, y, text, rgb=(120, 120, 130)):
+    """3x5 숫자(시각 눈금과 최고·최저)."""
     for char in text:
         for i, bit in enumerate(_DIGITS[char]):
             if bit == '1':
-                frame.set(x + i % 3, y + i // 3, (120, 120, 130))
+                frame.set(x + i % 3, y + i // 3, rgb)
         x += 4
 
 
@@ -120,11 +122,6 @@ class WeatherPage(Scene):
         def row(value):
             return int(round(_BOTTOM - (value - floor) / span * (_BOTTOM - _TOP)))
 
-        self.font.draw(frame, 0, 0, info['day'], (255, 255, 255))
-        top_text, low_text = '%.0f°' % high, '%.0f' % low
-        left = frame.width - self.font.width(top_text)
-        self.font.draw(frame, left, 0, top_text, line_color(high))
-        self.font.draw(frame, left - 4 - self.font.width(low_text), 0, low_text, line_color(low))
         for hour in (6, 12, 18):
             x = hour_x(hour)
             for y in range(_TOP, _BOTTOM + 1, 3):
@@ -144,6 +141,24 @@ class WeatherPage(Scene):
             for yy in ys:
                 frame.set(x, yy, rgb)
             previous = y
+        width = self.font.width(info['day'])
+        # 날짜는 선이 더 낮은(비어 있는) 쪽 모서리에 둔다.
+        left_peak = max(value_at(curve, h * 23 / 63.0) for h in range(width + 1))
+        right_peak = max(value_at(curve, h * 23 / 63.0) for h in range(63 - width, 64))
+        title = Frame(frame.width, frame.height)
+        self.font.draw(title, 0 if left_peak <= right_peak else frame.width - width, 0,
+                       info['day'], (255, 255, 255))
+        outlined(frame, title)
+        if t >= DRAW_S:
+            # 최고 숫자는 선 위, 최저 숫자는 선 아래라 선과 겹치지 않는다.
+            for pick, offset in ((max, -6), (min, 2)):
+                hour, value = pick(curve, key=lambda p: p[1])
+                text = '%d' % round(value)
+                size = 4 * len(text) - 1
+                x = min(max(0, hour_x(hour) - size // 2), frame.width - size)
+                y = row(value) + offset
+                frame.rect(x - 1, y, size + 2, 5, (0, 0, 0))      # 눈금 점 지우기
+                _mini(frame, x, y, text, line_color(value))
         for hour, kind in info.get('wet', ()):               # 비·눈이 오는 시간
             for dx in range(3):
                 frame.set(hour_x(hour) + dx, 25, (60, 140, 255) if kind == '비' else (230, 240, 255))

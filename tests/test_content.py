@@ -280,7 +280,7 @@ class PageTimeTest(unittest.TestCase):
         cfg = dict(config.load(ROOT / 'config' / 'example.json'), news=None)
         times = {s.id.split('@')[0]: s.seconds
                  for s in program.build(cfg, items, weather=provider) if '@' in s.id}
-        self.assertEqual({times[k] for k in ('weather', 'forecast', 'extra')}, {7})
+        self.assertEqual({times[k] for k in ('clock', 'weather', 'forecast', 'extra')}, {12})
         for name in ('weather', 'forecast', 'weather_page'):
             self.assertIsNone(getattr(scenes.create(name, 64, 32), 'seconds', None), name)
 
@@ -331,12 +331,15 @@ class OutlookTest(unittest.TestCase):
         self.assertEqual((today['now'], tomorrow['now']), (9, None))
         self.assertEqual(today['wet'], [(18, '눈')])
         white = lambda f: sum(f.buf[i:i + 3] == bytes((255, 255, 255))
-                              for i in range(10 * 192, 24 * 192, 3))
+                              for i in range(9 * 192, 19 * 192, 3))
         self.assertEqual((white(frame), white(other)), (5, 0))
         self.assertTrue(any(frame.buf[25 * 192:26 * 192]))          # 눈 시간 표시
         flat = [(w, -28.0, -30.0) for w, _, _ in self.temps()]      # 변화 없는 날도 그려진다
         self.assertTrue(any(draw(9, flat)[1].buf[10 * 192:24 * 192]))
-        self.assertLess(kfont.load(9).width('오늘-28-21°') + 4, 64)
+        
+        # 최고(위)와 최저(아래) 숫자가 선 밖에 그려진다.
+        self.assertTrue(any(frame.buf[1 * 192:6 * 192]))
+        self.assertTrue(any(frame.buf[19 * 192:24 * 192]))
 
     def test_every_advice_line_fits_and_pages_rotate(self):
         font = kfont.load(9)

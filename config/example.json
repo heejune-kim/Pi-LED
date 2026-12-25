@@ -1,7 +1,7 @@
 {
   "output": "preview",
   "width": 64, "height": 32, "fps": 60, "transition_ms": 400,
-  "interlude": [{"scene": "clock", "seconds": 7}, {"scene": "weather", "seconds": 7}],
+  "interlude": [{"scene": "clock", "seconds": 12}, {"scene": "weather", "seconds": 12}],
   "interlude_every": 3,
   "weather": {"name": "서울", "latitude": 37.57, "longitude": 126.98},
   "news": {"every": 3, "font": 9, "feeds": [
