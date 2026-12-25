@@ -6,12 +6,13 @@ from datetime import datetime, timedelta
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from pi_led.info import outlook
 from pi_led.info.polling import Poller
 from pi_led.timeutil import KST
 
 URL = 'https://api.open-meteo.com/v1/forecast?'
 REFRESH_S, EXPIRE_S = 300, 3600
-FORECAST_HOURS = 26              # 지금 시각 뒤로 24시간이 남도록
+FORECAST_DAYS = 3               # 오늘 0시부터 모레까지
 WET_MM = 0.1                     # 한 시간 강수량이 이 이상이면 비·눈으로 본다
 _SNOW_CODES = (71, 73, 75, 77, 85, 86)
 
@@ -25,8 +26,28 @@ def describe(code):
 
 def parse(payload):
     cur = payload['current']
-    return {'temp': float(cur['temperature_2m']), 'humidity': int(cur['relative_humidity_2m']),
-            'code': int(cur['weather_code']), 'hours': parse_hours(payload.get('hourly'))}
+    temp = float(cur['temperature_2m'])
+    daily = payload.get('daily') or {}
+    sun = {}                              # {'YYYY-MM-DD': (일출 'HH:MM', 일몰 'HH:MM')}
+    for day, rise, down in zip(daily.get('time') or [], daily.get('sunrise') or [],
+                               daily.get('sunset') or []):
+        sun[str(day)] = (str(rise)[-5:], str(down)[-5:])
+    return {'temp': temp, 'feels': float(cur.get('apparent_temperature', temp)),
+            'humidity': int(cur['relative_humidity_2m']), 'code': int(cur['weather_code']),
+            'hours': parse_hours(payload.get('hourly')),
+            'temps': parse_temps(payload.get('hourly')), 'sun': sun}
+
+
+def parse_temps(hourly):
+    """[(시각, 기온, 체감)]. 형식이 틀리면 []."""
+    try:
+        return [(datetime.strptime(when, '%Y-%m-%dT%H:%M').replace(tzinfo=KST),
+                 float(temp), float(feels))
+                for when, temp, feels in zip(hourly['time'], hourly['temperature_2m'],
+                                             hourly['apparent_temperature'])
+                if temp is not None and feels is not None]
+    except (KeyError, TypeError, ValueError):
+        return []
 
 
 def parse_hours(hourly):
@@ -58,7 +79,7 @@ def forecast_info(hours, now):
     """처음 오는 비·눈 한 번을 화면용 {'kind', 'title', 'lines'} 로.
 
     비·눈이 없으면 없다고 알리는 내용(kind '없음'). 예보 자료가 없으면 None(안심시키지 않는다)."""
-    ahead = [(end, kind) for end, kind in hours if end > now]
+    ahead = [(end, kind) for end, kind in hours if now < end <= now + timedelta(hours=24.99)]
     first = next((n for n, (_, kind) in enumerate(ahead) if kind), None)
     if not ahead:
         return None
@@ -89,12 +110,15 @@ def forecast_info(hours, now):
 
 def fetch(latitude, longitude, timeout=8):
     query = urlencode({'latitude': latitude, 'longitude': longitude,
-                       'current': 'temperature_2m,relative_humidity_2m,weather_code',
-                       'hourly': 'precipitation,snowfall,weather_code',
-                       'forecast_hours': FORECAST_HOURS, 'timezone': 'Asia/Seoul'})
+                       'current': 'temperature_2m,apparent_temperature,relative_humidity_2m,'
+                                  'weather_code',
+                       'hourly': 'temperature_2m,apparent_temperature,precipitation,snowfall,'
+                                 'weather_code',
+                       'daily': 'sunrise,sunset',
+                       'forecast_days': FORECAST_DAYS, 'timezone': 'Asia/Seoul'})
     request = Request(URL + query, headers={'User-Agent': 'pi-led'})
     with urlopen(request, timeout=timeout) as response:
-        return parse(json.loads(response.read(65536).decode('utf-8')))
+        return parse(json.loads(response.read(262144).decode('utf-8')))
 
 
 class Provider(Poller):
@@ -120,3 +144,15 @@ class Provider(Poller):
     def forecast(self):
         value = self.value()
         return forecast_info(value.get('hours', []), self.now()) if value else None
+
+    def extra_pages(self):
+        """덧붙임 화면 [(종류, 내용)]: 습도, 전망, 알릴 것이 있으면 안내 최대 두 장."""
+        value = self.value()
+        if not value:
+            return []
+        pages = [('humidity', {'humidity': value['humidity']})]
+        view = outlook.outlook(value.get('temps', []), value.get('hours', []), self.now())
+        if view:
+            pages.append(('outlook', view))
+            pages += [('advice', a) for a in outlook.advice(view, value['humidity'])]
+        return pages

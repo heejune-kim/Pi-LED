@@ -73,7 +73,7 @@ class Engine:
 
     def remember(self):
         slot_id = self.scheduler.slot.id
-        if slot_id != self.saved_id and not slot_id.startswith(('clock@', 'weather@', 'forecast@',
+        if slot_id != self.saved_id and not slot_id.startswith(('clock@', 'weather@', 'forecast@', 'extra@',
                                                                  'news@')):
             log.info('play %s', slot_id)       # journalctl 로 무엇이 나왔는지 확인한다
         if self.state_file and slot_id != self.saved_id:

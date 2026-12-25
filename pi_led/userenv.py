@@ -12,8 +12,9 @@ KEYS = {
     'BRIGHTNESS': (1, 100, 'daemon', 'LED 밝기(%)'),
     'CLOCK_EVERY': (1, 1000, 'renderer', '애니 몇 개마다 시계·날씨·눈비를 보여줄지'),
     'CLOCK_SECONDS': (1, 60, 'renderer', '시계 표시 시간(초)'),
-    'WEATHER_SECONDS': (1, 60, 'renderer', '날씨 표시 시간(초)'),
+    'WEATHER_SECONDS': (1, 60, 'renderer', '날씨 화면 한 장의 표시 시간(초)'),
     'NEWS_EVERY': (1, 100, 'renderer', '애니 몇 개마다 뉴스를 보여줄지'),
+    'NEWS_FONT': (7, 11, 'renderer', '뉴스 본문 글자 크기(7, 9, 11)'),
 }
 
 
@@ -28,6 +29,8 @@ def parse_value(key, text):
         value = None
     if value is None or not low <= value <= high:
         raise ValueError('%s 는 %d~%d 사이의 정수여야 합니다' % (key, low, high))
+    if key == 'NEWS_FONT' and value not in (7, 9, 11):
+        raise ValueError('NEWS_FONT 는 7, 9, 11 중 하나여야 합니다')
     return value
 
 
@@ -76,4 +79,6 @@ def apply(cfg, values):
                     item['seconds'] = values[key]
     if 'NEWS_EVERY' in values and cfg.get('news'):
         cfg['news']['every'] = values['NEWS_EVERY']
+    if 'NEWS_FONT' in values and cfg.get('news'):
+        cfg['news']['font'] = values['NEWS_FONT']
     return cfg

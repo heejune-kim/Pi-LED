@@ -10,7 +10,6 @@ class Forecast(Scene):
 
     name = 'forecast'
     title = 'Forecast'
-    seconds = 5
 
     def __init__(self, width, height, seed=0, info=None):
         self.info = info or {'kind': '눈', 'title': '눈 소식', 'lines': ['오후 3시부터', '오후 7시 갬']}

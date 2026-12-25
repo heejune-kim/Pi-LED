@@ -18,10 +18,11 @@ from .rainbow import Rainbow
 from .snow import Snow
 from .starfield import Starfield
 from .weather import Weather
+from .weather_pages import WeatherPage
 
 REGISTRY = {cls.name: cls for cls in
             (Calibration, Rainbow, Starfield, Plasma, Fireworks, Forecast, DigitalClock, Meteor,
-             Fire, Matrix, Snow, Aquarium, Balls, Chomp, Weather, Message, Greeting, News)}
+             Fire, Matrix, Snow, Aquarium, Balls, Chomp, Weather, WeatherPage, Message, Greeting, News)}
 
 
 def create(name, width, height, seed=0):

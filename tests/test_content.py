@@ -17,6 +17,8 @@ from pi_led.sim.server import Engine
 from pi_led.gfx.frame import Frame
 from pi_led.scenes import media
 from pi_led import timeutil, userenv
+from pi_led.info import outlook
+from pi_led.scenes import sky
 from pi_led.scenes.base import Snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,11 +45,10 @@ class ClippingTest(unittest.TestCase):
             self.assertEqual((min(rows), max(rows)), (0, size - 1))
 
     def test_weather_and_static_layout_fit(self):
-        def lit(height):
-            frame = Frame(64, height)
-            scenes.create('weather', 64, 32).render(frame, 0, Snapshot(NOW, {'weather': {
-                'name': '우리동네', 'temp': -12.5, 'humidity': 100, 'code': 3}}))
-            return sum(any(frame.buf[i:i + 3]) for i in range(0, len(frame.buf), 3))
+        scene = scenes.create('weather', 64, 32)
+        info = {'name': '우리동네', 'temp': -12.5, 'feels': -19.0, 'humidity': 100, 'code': 3}
+        lit = lambda h: sum(any(scene.text_layer(info, 64, h).buf[i:i + 3])
+                            for i in range(0, 64 * h * 3, 3))
         self.assertEqual(lit(32), lit(48))          # 32줄 화면에서 빠지는 점이 없다
         for message in ('우리동네', '오늘 저녁 일곱 시에 가족 모임', 'SBS 뉴스 gypq, 속보입니다'):
             for height in (32, 21):
@@ -152,11 +153,10 @@ class ForecastTest(unittest.TestCase):
         self.assertIsNone(weather.forecast_info([], now))      # 자료가 없으면 말하지 않는다
         self.assertEqual(weather.parse_hours({'time': ['x']}), [])
 
-    def test_scene_fits_and_lasts_five_seconds(self):
+    def test_scene_text_fits(self):
         font = kfont.load(9)
         for text_ in ('오후 11시부터', '내일 23시 갬', '오전 11시 갬', '지금 눈 와요', '24시간 동안', '걱정 마세요'):
             self.assertLessEqual(font.width(text_), 64, text_)
-        self.assertEqual(scenes.create('forecast', 64, 32).seconds, 5)
 
     def test_slot_is_skipped_without_forecast_data(self):
         provider = weather.Provider({'name': 'x', 'latitude': 0, 'longitude': 0},
@@ -218,6 +218,146 @@ class UserEnvTest(unittest.TestCase):
         config.validate(cfg)
         self.assertEqual((cfg['hub75']['brightness_percent'], cfg['interlude_every']), (40, 5))
         self.assertEqual(cfg['interlude'][1]['seconds'], 9)
+
+
+class NewsSceneTest(unittest.TestCase):
+    @staticmethod
+    def red_rows(scene, seconds):
+        frame = Frame()
+        scene.render(frame, seconds * 1000, Snapshot(NOW))
+        return [y for y in range(32)
+                if any(tuple(frame.buf[(y * 64 + x) * 3:(y * 64 + x) * 3 + 3]) == (230, 90, 70)
+                       for x in range(64))]
+
+    def test_header_shows_first_then_scrolls_away_with_long_title(self):
+        long_title = '밤사이 눈이 많이 내려 출근길 곳곳이 얼어붙겠으니 조심해야 합니다'
+        scene = scenes.REGISTRY['news'](64, 32, source='연합 05:02', headline=long_title)
+        self.assertTrue(self.red_rows(scene, 0))
+        self.assertFalse(self.red_rows(scene, scene.seconds))
+        short = scenes.REGISTRY['news'](64, 32, source='SBS 05:02', headline='눈')
+        self.assertEqual(self.red_rows(short, 0), self.red_rows(short, short.seconds))
+
+    def test_small_font_is_selectable(self):
+        title = '국회 예산안 통과'
+        nine = scenes.REGISTRY['news'](64, 32, headline=title)
+        seven = scenes.REGISTRY['news'](64, 32, headline=title, size=7)
+        self.assertLessEqual(len(seven.lines), len(nine.lines))
+        with self.assertRaises(ValueError):
+            userenv.parse_value('NEWS_FONT', '8')
+
+
+class SkyWeatherTest(unittest.TestCase):
+    INFO = {'name': '우리동네', 'temp': -12.5, 'feels': -19.0, 'humidity': 40,
+            'sun': {NOW.strftime('%Y-%m-%d'): ('07:45', '17:19')}}
+
+    def test_text_is_always_surrounded_by_black(self):
+        scene = scenes.create('weather', 64, 32)
+        for code in (0, 2, 3, 45, 61, 73, 95):
+            for hour in (3, 8, 12, 17, 22):
+                info = dict(self.INFO, code=code)
+                layer = scene.text_layer(info, 64, 32)
+                frame = Frame()
+                scene.render(frame, 1700, Snapshot(NOW.replace(hour=hour), {'weather': info}))
+                text_at = {i for i in range(0, 6144, 3) if any(layer.buf[i:i + 3])}
+                for i in text_at:
+                    self.assertEqual(frame.buf[i:i + 3], layer.buf[i:i + 3])
+                    x, y = i // 3 % 64, i // 3 // 64
+                    for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+                        j = (ny * 64 + nx) * 3
+                        if 0 <= nx < 64 and 0 <= ny < 32 and j not in text_at:
+                            self.assertEqual(bytes(frame.buf[j:j + 3]), bytes(3), (code, hour))
+
+    def test_day_night_and_dusk(self):
+        sun = ('07:45', '17:19')
+        self.assertEqual([sky.phase(t, sun) for t in ('03:00', '07:50', '12:00', '17:30', '22:00')],
+                         ['night', 'dusk', 'day', 'dusk', 'night'])
+
+
+class PageTimeTest(unittest.TestCase):
+    def test_all_weather_pages_use_the_same_time(self):
+        provider = weather.Provider({'name': 'x', 'latitude': 0, 'longitude': 0})
+        items = [{'id': 'a', 'type': 'scene', 'scene': 'fire', 'seconds': 5}]
+        cfg = dict(config.load(ROOT / 'config' / 'example.json'), news=None)
+        times = {s.id.split('@')[0]: s.seconds
+                 for s in program.build(cfg, items, weather=provider) if '@' in s.id}
+        self.assertEqual({times[k] for k in ('weather', 'forecast', 'extra')}, {7})
+        for name in ('weather', 'forecast', 'weather_page'):
+            self.assertIsNone(getattr(scenes.create(name, 64, 32), 'seconds', None), name)
+
+
+class PageAnimationTest(unittest.TestCase):
+    def test_pages_move_and_stay_readable(self):
+        pages = [('advice', {'icon': i, 'lines': ['내일 눈 소식', '빙판길 조심']})
+                 for i in ('snow', 'rain', 'cold', 'hot', 'drop', 'swing')]
+        for kind, info in pages:
+            scene = scenes.REGISTRY['weather_page'](64, 32, kind=kind, info=info)
+            shots = []
+            for ms in (1000, 1400):
+                frame = Frame()
+                scene.render(frame, ms, Snapshot(NOW))
+                shots.append(bytes(frame.buf))
+            self.assertNotEqual(shots[0], shots[1], info['icon'])
+
+
+class OutlookTest(unittest.TestCase):
+    @staticmethod
+    def temps():
+        return [(datetime(2026, 12, d, h, tzinfo=timeutil.KST), -13.0 + h, -17.0 + h)
+                for d in (25, 26) for h in range(24)]
+
+    def test_today_in_the_morning_tomorrow_after_noon(self):
+        morning = outlook.outlook(self.temps(), [], datetime(2026, 12, 25, 9, tzinfo=timeutil.KST))
+        snow = [(datetime(2026, 12, 26, 15, tzinfo=timeutil.KST), '눈')]
+        evening = outlook.outlook(self.temps(), snow, datetime(2026, 12, 25, 18, tzinfo=timeutil.KST))
+        self.assertEqual((morning['day'], evening['day']), ('오늘', '내일'))
+        self.assertEqual([(r['low'], r['high'], r['sky']) for r in evening['rows']],
+                         [(-13.0, -2.0, None), (-1.0, 10.0, '눈')])
+        self.assertEqual([a['lines'][0] for a in outlook.advice(evening, 25)],
+                         ['내일 한파', '내일 눈 소식'])
+        self.assertIsNone(outlook.outlook([], [], NOW))
+
+    def test_graph_follows_the_day_and_marks_now_only_today(self):
+        def draw(now_hour, temps=None):
+            when = datetime(2026, 12, 25, now_hour, tzinfo=timeutil.KST)
+            snow = [(datetime(2026, 12, 25, 19, tzinfo=timeutil.KST), '눈'),
+                    (datetime(2026, 12, 26, 19, tzinfo=timeutil.KST), '눈')]
+            view = outlook.outlook(temps or self.temps(), snow, when)
+            frame = Frame()
+            scenes.REGISTRY['weather_page'](64, 32, kind='outlook', info=view).render(
+                frame, 2000, Snapshot(NOW))
+            return view, frame
+        today, frame = draw(9)
+        tomorrow, other = draw(18)
+        self.assertEqual((today['now'], tomorrow['now']), (9, None))
+        self.assertEqual(today['wet'], [(18, '눈')])
+        white = lambda f: sum(f.buf[i:i + 3] == bytes((255, 255, 255))
+                              for i in range(10 * 192, 24 * 192, 3))
+        self.assertEqual((white(frame), white(other)), (5, 0))
+        self.assertTrue(any(frame.buf[25 * 192:26 * 192]))          # 눈 시간 표시
+        flat = [(w, -28.0, -30.0) for w, _, _ in self.temps()]      # 변화 없는 날도 그려진다
+        self.assertTrue(any(draw(9, flat)[1].buf[10 * 192:24 * 192]))
+        self.assertLess(kfont.load(9).width('오늘-28-21°') + 4, 64)
+
+    def test_every_advice_line_fits_and_pages_rotate(self):
+        font = kfont.load(9)
+        for low, high, sky_, humidity in ((-20, -15, '눈', 20), (-6, -1, '비', 50),
+                                          (30, 36, None, 80), (26, 32, None, 50), (5, 18, None, 50)):
+            view = {'day': '내일', 'rows': [{'low': low, 'high': high, 'feels_low': low,
+                                          'feels_high': high, 'sky': sky_}] * 2}
+            for page in outlook.advice(view, humidity):
+                for line in page['lines']:
+                    self.assertLessEqual(font.width(line), 64, line)
+        provider = weather.Provider({'name': 'x', 'latitude': 0, 'longitude': 0},
+                                    fetcher=lambda *a: {'humidity': 40, 'temps': self.temps()},
+                                    now=lambda: datetime(2026, 12, 25, 9, tzinfo=timeutil.KST))
+        provider.refresh()
+        pages = provider.extra_pages()
+        self.assertEqual([k for k, _ in pages], ['humidity', 'outlook', 'advice', 'advice'])
+        for kind, info in pages:
+            scenes.REGISTRY['weather_page'](64, 32, kind=kind, info=info).render(
+                Frame(), 1000, Snapshot(NOW))
+        calm = {'day': '오늘', 'rows': [{'low': 10, 'high': 18, 'feels_high': 18, 'sky': None}] * 2}
+        self.assertEqual(outlook.advice(calm, 50), [])
 
 
 class WeatherTest(unittest.TestCase):

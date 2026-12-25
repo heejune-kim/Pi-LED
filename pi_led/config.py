@@ -30,6 +30,8 @@ def validate(cfg):
     news = cfg.get('news')
     if news is not None:
         integer(news, 'every', 1, 100)
+        if news.get('font', 9) not in (7, 9, 11):
+            raise ValueError('news.font must be 7, 9 or 11')
         if not all(f.get('name') and str(f.get('url', '')).startswith('https://')
                    for f in news.get('feeds', [])) or not news.get('feeds'):
             raise ValueError('news feeds need name and https url')

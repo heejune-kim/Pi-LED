@@ -71,7 +71,7 @@ unit 은 `/etc/systemd/system` 에 설치하고 타이머 두 개만 enable 한�
 
     pi-led                     # 상태와 현재 설정
     pi-led brightness 40       # 바꾸고 바로 적용(20~30초 꺼졌다 켜짐)
-    pi-led set CLOCK_EVERY 5   # CLOCK_SECONDS, WEATHER_SECONDS, NEWS_EVERY
+    pi-led set CLOCK_EVERY 5   # CLOCK_SECONDS, WEATHER_SECONDS, NEWS_EVERY, NEWS_FONT(7/9/11)
     pi-led edit                # 파일을 직접 고치기
     pi-led off / pi-led on
     pi-led log                 # 최근에 나온 애니

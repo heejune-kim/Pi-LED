@@ -114,3 +114,7 @@ python3 tools/media/manage_clips.py empty-trash --yes
 ## 포켓몬 도트와 중복 검사
 
 `python3 tools/media/fetch_sprites.py`는 없는 번호만 받는다(휴지통에 있는 것은 제외). `python3 tools/media/find_duplicates.py`는 화면에서 같아 보이는 클립을 알려 준다. 도구 목록은 [../tools/README.md](../tools/README.md).
+
+## 뉴스 화면
+
+출처·발표 시각(붉은색 9px)이 제목 위에 먼저 나오고, 화면보다 길면 함께 위로 올라간다. 본문 글꼴은 `news.font`(7, 9, 11. 기본 9) 또는 `pi-led set NEWS_FONT 7`. 7px 은 획이 많은 글자가 뭉개질 수 있다.

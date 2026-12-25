@@ -44,3 +44,5 @@
 ## 글꼴 다시 만들기
 
     python3 tools/build/build_font.py Galmuri11.bdf pi_led/gfx/fonts/galmuri11.pfnt
+
+뉴스 화면은 Galmuri7(`galmuri7.pfnt`, OFL 1.1, 음절 11,172자)도 쓴다. `say` 와 Layout 은 9·11px 만 쓴다.

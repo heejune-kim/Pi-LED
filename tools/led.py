@@ -48,7 +48,8 @@ def status():
     now = {'BRIGHTNESS': cfg['hub75']['brightness_percent'],
            'CLOCK_EVERY': cfg.get('interlude_every', 1),
            'CLOCK_SECONDS': seconds.get('clock'), 'WEATHER_SECONDS': seconds.get('weather'),
-           'NEWS_EVERY': (cfg.get('news') or {}).get('every')}
+           'NEWS_EVERY': (cfg.get('news') or {}).get('every'),
+           'NEWS_FONT': (cfg.get('news') or {}).get('font', 9)}
     print('설정 파일: %s' % ENV)
     for key, value in now.items():
         print('  %-16s %-5s %s' % (key, value, userenv.KEYS[key][3]))

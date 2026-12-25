@@ -1,0 +1,184 @@
+"""날씨 덧붙임 화면: 습도, 오늘·내일 전망, 생활 안내. 내용은 info.outlook 이 만든다."""
+import math
+
+from pi_led.gfx import kfont
+from pi_led.gfx.frame import Frame
+from pi_led.info.outlook import comfort
+from .base import Scene
+from .weather import outlined
+
+_ICONS = {
+    'drop': ('....#....', '...###...', '..#####..', '.#######.', '.#######.', '.#######.',
+             '..#####..'),
+    'rain': ('...###...', '.#######.', '#########', '....#....', '....#....', '..#.#....',
+             '..###....'),
+    'snow': ('....#....', '.#..#..#.', '..#.#.#..', '#########', '..#.#.#..', '.#..#..#.',
+             '....#....'),
+    'cold': ('....#....', '.#..#..#.', '..#.#.#..', '#########', '..#.#.#..', '.#..#..#.',
+             '....#....'),
+    'hot': ('#...#...#', '.#.###.#.', '..#####..', '#########', '..#####..', '.#.###.#.',
+            '#...#...#'),
+    'swing': ('..#...#..', '.###..#..', '#.#.#.#..', '..#...#..', '..#.#.#.#', '..#..###.',
+              '..#...#..'),
+}
+_COLORS = {'drop': (60, 150, 255), 'rain': (80, 160, 255), 'snow': (220, 235, 255),
+           'cold': (110, 190, 255), 'hot': (255, 120, 40), 'swing': (255, 190, 60)}
+
+# 그래프: 머리줄 0~8, 선 10~23, 비·눈 25, 시각 27~31.
+_TOP, _BOTTOM = 10, 23
+MIN_SPAN = 10.0               # 세로축 최소 폭(℃). 작은 변화가 급변처럼 보이지 않게.
+DRAW_S = 1.2
+_SCALE = ((-10, (70, 110, 255)), (0, (90, 200, 255)), (10, (80, 230, 170)),
+          (20, (210, 230, 60)), (27, (255, 160, 30)))
+_DIGITS = {'1': '010110010010111', '2': '111001111100111', '6': '111100111101111',
+           '8': '111101111101111'}
+
+
+def draw_icon(frame, x, y, name):
+    for dy, row in enumerate(_ICONS[name]):
+        for dx, c in enumerate(row):
+            if c == '#':
+                frame.set(x + dx, y + dy, _COLORS[name])
+
+
+def line_color(t):
+    for limit, rgb in _SCALE:
+        if t <= limit:
+            return rgb
+    return (255, 60, 40)
+
+
+def hour_x(hour):
+    return int(round(min(23.0, hour) * 63 / 23.0))
+
+
+def value_at(curve, hour):
+    """[(시, 값)] 에서 hour 의 값(사이는 직선, 바깥은 끝 값)."""
+    previous = curve[0]
+    for point in curve:
+        if point[0] >= hour:
+            if point[0] == previous[0]:
+                return point[1]
+            k = (hour - previous[0]) / float(point[0] - previous[0])
+            return previous[1] + (point[1] - previous[1]) * k
+        previous = point
+    return previous[1]
+
+
+def _mini(frame, x, y, text):
+    """3x5 숫자(시각 눈금용)."""
+    for char in text:
+        for i, bit in enumerate(_DIGITS[char]):
+            if bit == '1':
+                frame.set(x + i % 3, y + i // 3, (120, 120, 130))
+        x += 4
+
+
+class WeatherPage(Scene):
+    """kind: humidity | outlook | advice."""
+
+    name = 'weather_page'
+    title = 'Weather page'
+
+    def __init__(self, width, height, seed=0, kind='humidity', info=None):
+        self.kind, self.info = kind, info or {'humidity': 45}
+        self.font = kfont.load(9)
+        super().__init__(width, height, seed)
+
+    def _title(self, frame, icon, text, rgb=(255, 255, 255)):
+        left = (frame.width - 12 - self.font.width(text)) // 2
+        draw_icon(frame, left, 1, icon)
+        self.font.draw(frame, left + 12, 0, text, rgb)
+
+    def render(self, frame, elapsed_ms, snapshot):
+        frame.clear()
+        getattr(self, '_' + self.kind)(frame, elapsed_ms / 1000.0)
+
+    def _humidity(self, frame, t):
+        value = self.info['humidity']
+        # 아래에서 습도만큼 차오르는 옅은 물결.
+        level = frame.height - int(frame.height * value / 100.0 * min(1.0, t / 1.2))
+        for x in range(frame.width):
+            top = level + int(round(math.sin(x / 5.0 + t * 3)))
+            for y in range(max(0, top), frame.height):
+                frame.set(x, y, (0, 18, 55) if y > top else (20, 80, 160))
+        text = Frame(frame.width, frame.height)      # 물결 위에서도 읽히게 따로 그려 얹는다
+        self._title(text, 'drop', '습도')
+        kfont.load(11).center(text, 11, '%d%%' % value, (120, 220, 255))
+        self.font.center(text, 22, comfort(value), (255, 255, 255))
+        outlined(frame, text)
+
+    def _outlook(self, frame, t):
+        """24시간 기온 그래프. 세로축은 그날 범위에 맞추고(최소 10℃ 폭), 색이 절대 온도를 알린다."""
+        info = self.info
+        curve = info['curve']
+        temps = [v for _, v in curve]
+        low, high = min(temps), max(temps)
+        pad = max(0.0, MIN_SPAN - (high - low)) / 2
+        floor, span = low - pad, high - low + 2 * pad
+
+        def row(value):
+            return int(round(_BOTTOM - (value - floor) / span * (_BOTTOM - _TOP)))
+
+        self.font.draw(frame, 0, 0, info['day'], (255, 255, 255))
+        top_text, low_text = '%.0f°' % high, '%.0f' % low
+        left = frame.width - self.font.width(top_text)
+        self.font.draw(frame, left, 0, top_text, line_color(high))
+        self.font.draw(frame, left - 4 - self.font.width(low_text), 0, low_text, line_color(low))
+        for hour in (6, 12, 18):
+            x = hour_x(hour)
+            for y in range(_TOP, _BOTTOM + 1, 3):
+                frame.set(x, y, (45, 45, 55))
+            _mini(frame, x - (3 if hour > 9 else 1), 27, str(hour))
+        if floor <= 0 <= floor + span:                       # 영하·영상이 갈리는 선
+            for x in range(0, frame.width, 2):
+                frame.set(x, row(0), (110, 110, 130))
+        now, previous = info.get('now'), None
+        for x in range(int(63 * min(1.0, t / DRAW_S)) + 1):  # 왼쪽부터 그려진다
+            hour = x * 23 / 63.0
+            value = value_at(curve, hour)
+            y, rgb = row(value), line_color(value)
+            if now is not None and hour < now:               # 지난 시간은 어둡게
+                rgb = tuple(c // 2 for c in rgb)
+            ys = [y] if previous is None else range(min(y, previous), max(y, previous) + 1)
+            for yy in ys:
+                frame.set(x, yy, rgb)
+            previous = y
+        for hour, kind in info.get('wet', ()):               # 비·눈이 오는 시간
+            for dx in range(3):
+                frame.set(hour_x(hour) + dx, 25, (60, 140, 255) if kind == '비' else (230, 240, 255))
+        if now is not None and int(t * 2) % 4 != 3:          # 지금 위치(깜빡임)
+            x, y = hour_x(now), row(value_at(curve, now))
+            for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
+                frame.set(x + dx, y + dy, (255, 255, 255))
+
+    def _advice(self, frame, t):
+        icon = self.info['icon']
+        _particles(frame, t, icon)
+        text = Frame(frame.width, frame.height)
+        draw_icon(text, (frame.width - 9) // 2, 1 + int(t * 2) % 2, icon)
+        first, second = self.info['lines']
+        self.font.center(text, 12, first, (255, 225, 120))
+        self.font.center(text, 22, second, (255, 255, 255))
+        outlined(frame, text)
+
+
+def _particles(frame, t, kind):
+    """안내 내용에 맞는 어두운 배경 움직임: 눈, 비, 아지랑이, 물방울, 낙엽."""
+    w, h = frame.width, frame.height
+    for n in range(20):
+        x = (n * 29 + 5) % w
+        if kind in ('snow', 'cold'):
+            y = int(t * 6 + n * 13) % h
+            frame.set((x + int(round(math.sin(t * 2 + n)))) % w, y, (90, 100, 130))
+        elif kind == 'rain':
+            y = int(t * 26 + n * 13) % h
+            frame.set(x, y, (20, 55, 120))
+            frame.set(x, y + 1, (30, 80, 170))
+        elif kind in ('hot', 'drop'):                       # 아래에서 올라간다
+            y = h - 1 - int(t * (9 if kind == 'hot' else 5) + n * 13) % h
+            frame.set((x + int(round(math.sin(t * 3 + n)))) % w, y,
+                      (120, 45, 0) if kind == 'hot' else (20, 60, 130))
+        elif kind == 'swing':
+            y = int(t * 5 + n * 13) % h
+            frame.set((x + int(t * 7)) % w, y, (110, 60, 10))
