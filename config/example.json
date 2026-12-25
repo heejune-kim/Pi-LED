@@ -1,0 +1,16 @@
+{
+  "output": "preview",
+  "width": 64, "height": 32, "fps": 60, "transition_ms": 400,
+  "interlude": [{"scene": "clock", "seconds": 7}, {"scene": "weather", "seconds": 5}],
+  "interlude_every": 3,
+  "weather": {"name": "서울", "latitude": 37.57, "longitude": 126.98},
+  "news": {"every": 3, "feeds": [
+    {"name": "연합", "url": "https://www.yna.co.kr/rss/news.xml"},
+    {"name": "SBS", "url": "https://news.sbs.co.kr/news/headlineRssFeed.do?plink=RSSREADER"}
+  ]},
+  "content": {"dir": "content"},
+  "hub75": {
+    "mapping": "regular", "chain": 1, "parallel": 1,
+    "brightness_percent": 10, "pwm_mode": "managed-hardware"
+  }
+}

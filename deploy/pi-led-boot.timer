@@ -1,0 +1,11 @@
+# 부팅 90초 뒤 LED 를 켠다. 이것만 enable 한다(데몬·렌더러는 enable 하지 않는다).
+# 타이머를 거쳐야 데몬의 대기 단계가 부팅(데스크톱 시작)을 붙잡지 않는다.
+[Unit]
+Description=Pi LED start after boot
+
+[Timer]
+OnBootSec=90s
+Unit=pi-led-renderer.service
+
+[Install]
+WantedBy=timers.target

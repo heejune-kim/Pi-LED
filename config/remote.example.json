@@ -1,0 +1,8 @@
+{
+  "host": "led-pi",
+  "user": null,
+  "port": null,
+  "identity_file": null,
+  "host_key_alias": null,
+  "connect_timeout": 8
+}

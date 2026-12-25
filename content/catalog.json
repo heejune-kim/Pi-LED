@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "items": [
+    {"id": "scene.aquarium", "scene": "aquarium", "seconds": 20},
+    {"id": "scene.starfield", "scene": "starfield", "seconds": 15},
+    {"id": "scene.fire", "scene": "fire", "seconds": 15},
+    {"id": "scene.chomp", "scene": "chomp", "seconds": 16},
+    {"id": "scene.plasma", "scene": "plasma", "seconds": 15},
+    {"id": "scene.fireworks", "scene": "fireworks", "seconds": 18},
+    {"id": "scene.matrix", "scene": "matrix", "seconds": 15},
+    {"id": "scene.balls", "scene": "balls", "seconds": 15},
+    {"id": "scene.meteor", "scene": "meteor", "seconds": 15},
+    {"id": "scene.rainbow", "scene": "rainbow", "seconds": 12},
+    {"id": "scene.message", "scene": "message", "seconds": 15},
+    {"id": "event.christmas.tree", "scene": "snow", "seconds": 20, "event": "christmas"},
+    {"id": "event.christmas.greeting", "scene": "greeting", "seconds": 14, "event": "christmas", "params": {"message": "메리 크리스마스!", "color": "#ff5040", "background": "snow"}},
+    {"id": "event.yearend.greeting", "scene": "greeting", "seconds": 14, "event": "yearend", "params": {"message": "올 한 해 수고했어요", "color": "yellow", "background": "snow"}},
+    {"id": "event.newyear.greeting", "scene": "greeting", "seconds": 14, "event": "newyear", "params": {"message": "새해 복 많이 받으세요", "color": "yellow", "background": "fireworks"}},
+    {"id": "event.seollal.greeting", "scene": "greeting", "seconds": 14, "event": "seollal", "params": {"message": "새해 복 많이 받으세요", "color": "yellow", "background": "fireworks"}},
+    {"id": "event.chuseok.greeting", "scene": "greeting", "seconds": 14, "event": "chuseok", "params": {"message": "풍성한 한가위", "color": "white", "background": "moon"}},
+    {"id": "event.halloween.greeting", "scene": "greeting", "seconds": 14, "event": "halloween", "params": {"message": "해피 할로윈", "color": "orange", "background": "moon"}}
+  ]
+}

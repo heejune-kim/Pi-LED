@@ -1,0 +1,10 @@
+[Unit]
+Description=Pi LED daily content update
+
+[Timer]
+OnActiveSec=10min
+OnUnitActiveSec=1d
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

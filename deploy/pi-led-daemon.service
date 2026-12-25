@@ -1,0 +1,22 @@
+# /etc/systemd/system 에 설치한다. 부팅 자동 시작은 pi-led-boot.timer 가 한다(docs/OPERATIONS.md).
+[Unit]
+Description=Pi LED display daemon (managed-hardware)
+After=sound.target bluetooth.service imom-server.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/pi-led
+RuntimeDirectory=pi-led
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+# 마이크가 card 2 이고 imom 이 동작할 때까지 기다린다(아니면 켜지 않음).
+ExecStartPre=/usr/bin/python3 -B -m pi_led.system.boot_wait
+ExecStartPre=/usr/bin/python3 -B -m pi_led.system.audio_pwm prepare
+TimeoutStartSec=900
+ExecStart=/opt/pi-led/bin/pi-led-daemon --socket /run/pi-led/frame.sock --group pi --pwm-mode managed-hardware --brightness 10
+ExecStartPost=/bin/sleep 5
+ExecStartPost=/usr/bin/python3 -B -m pi_led.system.audio_pwm verify
+ExecStopPost=/usr/bin/python3 -B -m pi_led.system.audio_pwm restore
+TimeoutStopSec=10
+# 오디오 모듈 해제가 반복되지 않도록 자동 재시작하지 않는다.
+Restart=no

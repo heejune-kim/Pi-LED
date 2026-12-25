@@ -1,0 +1,15 @@
+# 렌더러(일반 사용자). `systemctl start pi-led-renderer` 가 데몬도 함께 올린다.
+# `systemctl stop pi-led-daemon` 으로 둘 다 멈추고 오디오를 원복한다.
+[Unit]
+Description=Pi LED renderer
+BindsTo=pi-led-daemon.service
+After=pi-led-daemon.service
+
+[Service]
+User=pi
+WorkingDirectory=/opt/pi-led
+ExecStart=/usr/bin/python3 -B tools/project.py run --socket /run/pi-led/frame.sock
+Nice=5
+CPUAffinity=0 1 2
+Restart=on-failure
+RestartSec=5

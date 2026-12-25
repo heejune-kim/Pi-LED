@@ -1,0 +1,97 @@
+# 설계
+
+## 프로세스
+
+| 프로세스 | 사용자 | 코드 | 수명 |
+|---|---|---|---|
+| pi-led-daemon | root → daemon | native/led_daemon.cc | 상시. 패널 독점 |
+| pi-led-renderer | pi | `tools/project.py run` | 상시. 따로 재시작 가능 |
+| pi-led-content (timer) | pi, nice 19 | tools/media/fetch_media.py | 하루 1회 실행 후 종료 |
+| audio_pwm prepare/verify/restore | root | pi_led/system/audio_pwm.py | 데몬 시작·종료 때만 |
+
+## 데이터 흐름
+
+    content/ ─ Library ─ arrange ─ program.build ─▶ Scheduler ─▶ Scene.render ─▶ Frame
+    Poller(날씨, 뉴스) ─────────────────────────▶ snapshot / news 항목        │
+    local/{say.json, messages.txt} ─────────────▶ Engine                       ▼
+                                   FrameClient ─Unix socket─▶ 데몬 ─▶ HUB75 (또는 브라우저)
+
+## 모듈
+
+| 계층 | 모듈 | 책임 | 의존 |
+|---|---|---|---|
+| 그리기 | frame, color, font, kfont, sprite, text, fit, accel | 프레임버퍼, 글꼴, 점·스프라이트 | 표준 라이브러리, 선택적 NumPy |
+| 장면 | scenes/ | Frame 채우기. REGISTRY에 등록 | 그리기 |
+| 콘텐츠 | content, program | 파일 읽기, 행사 판정, 순서·삽입 규칙 | 장면, scheduler |
+| 재생 | scheduler | Slot 순회, 지연 생성, 전환, 오류 격리 | scenes.create |
+| 수집 | polling, weather, news | 주기 수집, 캐시, 만료, 백오프 | 표준 라이브러리 |
+| 실행 | sim/server(Engine), runner, protocol, config | 루프, 핫 리로드, 입출력 | 위 전부 |
+| 출력 | native/, audio_pwm | 패널, PWM, 오디오 모듈 | librgbmatrix |
+| 도구 | tools/ | CLI, 글꼴 변환, 영상 수집 | Pillow(수집만) |
+
+의존은 위에서 아래 한 방향이다. 장면은 파일·네트워크·GPIO를 모른다(자료 읽기는 생성 시점에만).
+
+## 적용한 패턴
+
+| 패턴 | 위치 | 효과 |
+|---|---|---|
+| Registry + Factory | `scenes.REGISTRY`, `scenes.create`, `media:` | 장면 추가가 등록 한 줄 |
+| Template Method | `Scene.render`, `SteppedScene.step`, `Poller.fetch_value` | 공통 동작(재현성, 백오프)을 한 곳에 |
+| Repository | `content.Library` | 파일 형식을 재생기에서 분리, 실패 시 이전 상태 유지 |
+| Builder | `program.build` | 시계·날씨·뉴스 삽입 규칙 분리 |
+| Lazy Proxy | `scheduler.Slot.make` | 선택될 때만 생성, 실패 항목 건너뜀 |
+| Strategy | `content.arrange`, 데몬 Output(mock/HUB75) | 순서·출력 방식 교체 지점 |
+
+## 핵심 계약
+
+- Frame: RGB888, 왼쪽 위 원점, 행 우선, width×height×3.
+- `Scene(width, height, seed, **params)`, `render(frame, elapsed_ms, snapshot)`. `seconds`를 설정하면 항목 시간을 덮어쓴다(뉴스). SteppedScene은 60Hz 고정 스텝이라 FPS와 무관하게 같은 결과.
+- `Slot(id, seconds, make)`: id로 위치를 기억한다. `make()`가 None이거나 예외면 건너뛴다. 모두 실패하면 검은 화면.
+- snapshot: `now`(KST), `data['weather']`, `data['messages']`.
+
+## 예외 처리
+
+| 상황 | 동작 |
+|---|---|
+| 깨진 클립·장면 오류 | 기록 후 다음 항목 |
+| 잘못된 항목·행사·sidecar | 그 항목만 버림 |
+| catalog/events 문법 오류 | 이전 목록 유지 |
+| 날씨·뉴스 실패 | 마지막 값 유지, 30초부터 백오프. 만료 후 날씨는 "연결 대기", 뉴스는 생략 |
+| 렌더러 종료 | 데몬 2초 후 소등, 렌더러 unit 재시작 |
+| 데몬·PWM 멈춤 | 감시 타이머로 종료, ExecStopPost가 오디오 원복 |
+
+## 동시성
+
+Engine 렌더 루프 1개, 수집 스레드는 공급자마다 1개(캐시 튜플 교체만 공유), 시뮬레이터 HTTP 스레드는 Engine lock 사용. 콘텐츠 확인은 10초마다 렌더 루프에서 stat만 하고, 바뀌었을 때만 다시 읽는다.
+
+## 부드러움
+
+프레임 주기 단위 시간 양자화, 서브픽셀 점(`splat`), 400ms 전환 페이드, 60 FPS. 파이에서 p95 16.7ms를 넘는 장면은 점을 모아 NumPy로 찍거나 fps를 낮춘다.
+
+## 화면 맞춤
+
+`fit.py`가 실제 켜진 픽셀의 위아래 여백을 보고 가운데에 놓는다. 영역보다 크면 줄 단위로 줄인다(글자는 그 전에 9px까지 작게 하거나 스크롤하므로 보통 해당 없음). 영상 클립은 모든 프레임의 합집합으로 한 번만 이동해 움직임이 흔들리지 않으며, 두 그림 묶음은 좌우를 따로 맞춘다.
+
+## 확장
+
+- 영상·행사·문구: 코드 없이 파일([CONTENT](CONTENT.md)).
+- 새 장면: scenes/에 클래스 → REGISTRY → catalog.json → golden 사례.
+- 새 공급자: `Poller` 상속 → Engine에서 생성 → snapshot.data 또는 program.build.
+
+## 디렉터리 계층
+
+```
+pi_led/            런타임(파이에서 실행)
+  config.py timeutil.py
+  gfx/             프레임·색·글꼴·글자 배치·맞춤 (fonts/ 포함)
+  info/            날씨·뉴스 수집
+  playback/        콘텐츠·편성·스케줄러
+  scenes/          장면
+  output/          데몬 통신·실행·오프라인
+  system/          오디오·부팅·원격
+  sim/             엔진과 브라우저 미리보기
+native/            C++ 출력 데몬
+tools/             project.py(진입점), media/(영상 만들기·정리), build/(글꼴)
+content/           재생 자료(CONTENT.md)
+deploy/ config/ docs/ tests/
+```

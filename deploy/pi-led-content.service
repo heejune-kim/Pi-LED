@@ -1,0 +1,16 @@
+# 새 영상 클립을 받아 content/clips 에 추가한다. 렌더러가 10초 안에 알아서 읽는다.
+[Unit]
+Description=Pi LED content update
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=pi
+WorkingDirectory=/opt/pi-led
+ExecStart=/usr/bin/python3 -B tools/media/fetch_media.py --add 4 --max-auto 120
+Nice=19
+CPUAffinity=0 1 2
+IOSchedulingClass=idle
+# 발열을 막는다(3B+ 는 60℃ 에서 속도를 낮춘다).
+CPUQuota=40%
+TimeoutStartSec=1800
