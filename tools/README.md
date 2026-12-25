@@ -3,6 +3,7 @@
 | 파일 | 하는 일 | 필요 |
 |---|---|---|
 | `project.py` | 검사·시험·미리보기·실행의 진입점 | Python |
+| `led.py` | 파이의 `pi-led` 명령: 켜기·끄기·밝기·설정 | 파이 |
 | `media/fetch_media.py` | 움직이는 이모지(Noto, CC BY 4.0) 받기, 파이의 하루 1회 자동 추가 | ffmpeg+NumPy 또는 Pillow 8+ |
 | `media/fetch_sprites.py` | 움직이는 포켓몬 도트 받기(개인용) | ffmpeg, NumPy |
 | `media/add_anim.py` | 주소·파일의 GIF/mp4/webm 추가 | ffmpeg, NumPy |

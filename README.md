@@ -38,3 +38,5 @@ Python 3.7 검증 예(Docker):
 - [HARDWARE](docs/HARDWARE.md) 배선 · [TARGET_ENVIRONMENT](docs/TARGET_ENVIRONMENT.md) 파이 환경
 - [AUDIO_COEXISTENCE](docs/AUDIO_COEXISTENCE.md) imom 공존 · [OPERATIONS](docs/OPERATIONS.md) 운영
 - [STATUS](docs/STATUS.md) 현재 상태 · [ROADMAP](docs/ROADMAP.md) 다음 단계
+
+파이에서 밝기·표시 간격은 `pi-led` 명령이나 `local/.env` 로 바꾼다(docs/OPERATIONS.md).

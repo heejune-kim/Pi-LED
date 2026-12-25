@@ -16,7 +16,7 @@ from pi_led.info import news, weather
 from pi_led.sim.server import Engine
 from pi_led.gfx.frame import Frame
 from pi_led.scenes import media
-from pi_led import timeutil
+from pi_led import timeutil, userenv
 from pi_led.scenes.base import Snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -202,6 +202,22 @@ class SpriteFetchTest(unittest.TestCase):
             fetch_sprites.clip_path(out, 1).write_bytes(b'x')
             fetch_sprites.clip_path(trash, 2).write_bytes(b'x')
             self.assertEqual(fetch_sprites.wanted(out, 1, 4), [3, 4])
+
+
+class UserEnvTest(unittest.TestCase):
+    def test_env_overrides_config_and_ignores_bad_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, '.env')
+            userenv.write(path, {'BRIGHTNESS': 40, 'CLOCK_EVERY': 5})
+            with path.open('a', encoding='utf-8') as f:
+                f.write('NEWS_EVERY=abc\nWEATHER_SECONDS=9  # 메모\nNOPE=1\n')
+            with self.assertLogs('pi_led.userenv'):
+                values = userenv.read(path)
+        self.assertEqual(values, {'BRIGHTNESS': 40, 'CLOCK_EVERY': 5, 'WEATHER_SECONDS': 9})
+        cfg = userenv.apply(config.load(ROOT / 'config' / 'example.json'), values)
+        config.validate(cfg)
+        self.assertEqual((cfg['hub75']['brightness_percent'], cfg['interlude_every']), (40, 5))
+        self.assertEqual(cfg['interlude'][1]['seconds'], 9)
 
 
 class WeatherTest(unittest.TestCase):

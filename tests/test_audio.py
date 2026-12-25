@@ -191,3 +191,10 @@ class BootWaitTest(unittest.TestCase):
     def test_wrong_card_number_never_starts(self):
         with self.assertLogs('pi_led.boot', 'ERROR'):
             self.assertFalse(self.check([(0, True)])[0])
+
+
+class StartDaemonTest(unittest.TestCase):
+    def test_brightness_comes_from_config(self):
+        from pi_led.system import start_daemon
+        argv = start_daemon.command({'hub75': {'brightness_percent': 45}}, ['--group', 'pi'])
+        self.assertEqual(argv[1:], ['--brightness', '45', '--group', 'pi'])

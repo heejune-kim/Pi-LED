@@ -13,7 +13,8 @@ RuntimeDirectoryPreserve=yes
 ExecStartPre=/usr/bin/python3 -B -m pi_led.system.boot_wait
 ExecStartPre=/usr/bin/python3 -B -m pi_led.system.audio_pwm prepare
 TimeoutStartSec=900
-ExecStart=/opt/pi-led/bin/pi-led-daemon --socket /run/pi-led/frame.sock --group pi --pwm-mode managed-hardware --brightness 10
+# 밝기는 config/example.json 의 hub75.brightness_percent.
+ExecStart=/usr/bin/python3 -B -m pi_led.system.start_daemon --socket /run/pi-led/frame.sock --group pi --pwm-mode managed-hardware
 ExecStartPost=/bin/sleep 5
 ExecStartPost=/usr/bin/python3 -B -m pi_led.system.audio_pwm verify
 ExecStopPost=/usr/bin/python3 -B -m pi_led.system.audio_pwm restore

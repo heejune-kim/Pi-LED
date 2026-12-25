@@ -64,3 +64,19 @@ unit 은 `/etc/systemd/system` 에 설치하고 타이머 두 개만 enable 한�
 ## 무엇이 재생됐는지 확인
 
     sudo journalctl -u pi-led-renderer -o short --since "1 hour ago" | grep "play "
+
+## 설정 바꾸기 (pi-led 명령)
+
+`sudo` 로 `/opt` 를 고칠 필요가 없다. 설정은 `/opt/pi-led/local/.env`(pi 소유, Git 제외)이며 `~/pi-led.env` 로도 열 수 있다. 이 값이 `config/example.json` 보다 우선한다.
+
+    pi-led                     # 상태와 현재 설정
+    pi-led brightness 40       # 바꾸고 바로 적용(20~30초 꺼졌다 켜짐)
+    pi-led set CLOCK_EVERY 5   # CLOCK_SECONDS, WEATHER_SECONDS, NEWS_EVERY
+    pi-led edit                # 파일을 직접 고치기
+    pi-led off / pi-led on
+    pi-led log                 # 최근에 나온 애니
+
+명령 설치(한 번):
+
+    sudo ln -sfn /opt/pi-led/tools/led.py /usr/local/bin/pi-led
+    ln -sfn /opt/pi-led/local/.env ~/pi-led.env

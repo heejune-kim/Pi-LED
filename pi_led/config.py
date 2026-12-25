@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from . import userenv
 from .scenes import REGISTRY
 
 PWM_MODES = ('software', 'hardware', 'managed-hardware')
@@ -61,12 +62,13 @@ def _interludes(cfg):
 
 
 def load(path):
-    """path 옆 ../local/weather.json 이 있으면 지역 설정을 덮어쓴다(git 제외 파일)."""
+    """path 옆 ../local/ 의 weather.json(지역)과 .env(사용자 설정)로 덮어쓴다(git 제외 파일)."""
     path = Path(path)
     cfg = json.loads(path.read_text(encoding='utf-8'))
     override = path.resolve().parent.parent / 'local' / 'weather.json'
     if override.is_file():
         cfg['weather'] = json.loads(override.read_text(encoding='utf-8'))
+    userenv.apply(cfg, userenv.read(override.with_name('.env')))
     return validate(cfg)
 
 

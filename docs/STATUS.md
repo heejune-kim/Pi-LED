@@ -1,5 +1,11 @@
 # 작업 인수인계
 
+## 2026-12-25 밝기 50%, 사용자 설정과 pi-led 명령
+
+- 밝기 50%(패널 전원 5V 10A). 데몬은 `system/start_daemon.py` 가 설정값으로 실행.
+- `/opt/pi-led/local/.env`(`~/pi-led.env`)가 config 보다 우선. 명령 `pi-led`(tools/led.py).
+- 검증: 개발 VM·파이 64개 통과, 파이에서 `pi-led` 상태 출력 확인. `pi-led brightness/set/off` 의 실제 재시작 동작은 미확인.
+
 ## 2026-12-25 시계·날씨 간격 설정, GitHub 공개
 
 - `config/example.json` 의 `interlude_every`(기본 3). 바꾼 뒤 렌더러 재시작.

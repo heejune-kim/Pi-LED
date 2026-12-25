@@ -11,6 +11,6 @@
   "content": {"dir": "content"},
   "hub75": {
     "mapping": "regular", "chain": 1, "parallel": 1,
-    "brightness_percent": 10, "pwm_mode": "managed-hardware"
+    "brightness_percent": 50, "pwm_mode": "managed-hardware"
   }
 }
