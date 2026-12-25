@@ -190,6 +190,20 @@ class InterludeTest(unittest.TestCase):
             config.validate(dict(cfg, interlude_every=0))
 
 
+class SpriteFetchTest(unittest.TestCase):
+    def test_skips_existing_and_trashed_numbers(self):
+        sys.path.insert(0, str(ROOT / 'tools' / 'media'))
+        import fetch_sprites
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp, 'clips', 'web')
+            trash = Path(tmp, 'trash', 'web')
+            out.mkdir(parents=True)
+            trash.mkdir(parents=True)
+            fetch_sprites.clip_path(out, 1).write_bytes(b'x')
+            fetch_sprites.clip_path(trash, 2).write_bytes(b'x')
+            self.assertEqual(fetch_sprites.wanted(out, 1, 4), [3, 4])
+
+
 class WeatherTest(unittest.TestCase):
     PAYLOAD = {'current': {'temperature_2m': -3.4, 'relative_humidity_2m': 51,
                            'weather_code': 71}}

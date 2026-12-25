@@ -47,8 +47,7 @@ class DigitalClock(Scene):
         frame.clear()
         hhmmss = '%02d:%02d:%02d' % (now.hour % 12 or 12, now.minute, now.second)
         ampm = '오전' if now.hour < 12 else '오후'
-        w, h = self.width, self.height
-        top = max(0, (h - 29) // 2)
+        top = max(0, (self.height - 29) // 2)
         weekend = now.weekday() >= 5
         date = '%d월%d일 %s' % (now.month, now.day, _DAYS[now.weekday()])
 

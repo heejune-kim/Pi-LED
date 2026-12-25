@@ -3,7 +3,7 @@
 ## 2026-12-25 시계·날씨 간격 설정, GitHub 공개
 
 - `config/example.json` 의 `interlude_every`(기본 3). 바꾼 뒤 렌더러 재시작.
-- github.com/heejune-kim/Pi-LED(공개)에 커밋·푸시. 영상 클립·local/·접속 정보는 제외. 클립은 tools/media 로 다시 만들며, 포켓몬 도트 받기 스크립트는 저장소에 없음.
+- github.com/heejune-kim/Pi-LED(공개)에 커밋·푸시. 영상 클립·local/·접속 정보는 제외. 클립은 tools/media 로 다시 만들며, 포켓몬 도트는 tools/media/fetch_sprites.py, 중복 검사는 find_duplicates.py, 도구 목록은 tools/README.md.
 
 ## 2026-12-25 중복 정리와 웹 도트 영상
 
