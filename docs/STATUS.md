@@ -1,5 +1,10 @@
 # 작업 인수인계
 
+## 2027-01-01 API 외부 공개
+
+- 게이트웨이(FAMILY-HUB nginx) routes/pi-led.conf 추가, zz-duckdns.conf 에 include 한 줄(백업 .bak.*). reload 만 했다.
+- 검증: 개발 VM 에서 도메인 HTTPS 로 토큰 없음 401, 조회·등록·삭제 200, 기존 경로 응답 코드 변화 없음, 8065 직접 접속 불가.
+
 ## 2027-01-01 문구 API, 최근 감지 화면, 공통 틀 정리
 
 - HTTP API(docs/API.md): 문구 등록·수정·삭제(색 태그, 큰 글자 가로·작은 글자 세로, 배경, 시작·종료·반복), `GET /v1/indoor`(온습도·움직임, 값이 없으면 요청 때 센서에서 읽음). 파이는 127.0.0.1 과 Tailscale 주소의 8065, 토큰은 local/api.json.

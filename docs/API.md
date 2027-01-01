@@ -4,14 +4,23 @@
 
 ## 1. 접속과 인증
 
+| 어디서 | 기본 주소(BASE) |
+|---|---|
+| **외부(앱)** | `https://<게이트웨이 도메인>:8081/api/pi-led` |
+| Tailscale | `http://<파이 tailscale 주소>:8065` |
+| 파이 내부 | `http://127.0.0.1:8065` |
+
+아래 경로는 모두 BASE 뒤에 붙인다. 예: `BASE/v1/messages`.
+
 | 항목 | 값 |
 |---|---|
-| 주소 | `http://<파이 주소>:8065` (설정한 주소에서만 받는다) |
 | 인증 | 모든 요청에 `Authorization: Bearer <토큰>` |
 | 본문 | JSON(UTF-8), `Content-Type: application/json`, 8192바이트 이하 |
 
-- HTTPS 가 아니다. **Tailscale 이나 파이 내부(127.0.0.1)로만 연다.** 공유기 포트 개방이나 `0.0.0.0` 바인드는 하지 않는다.
-- 토큰은 파이의 `/opt/pi-led/local/api.json`(본인만 읽기)에 있다. 저장소·로그·URL 에 넣지 않는다.
+- 외부 접속은 파이의 HTTPS 게이트웨이(nginx)를 거친다. 이 경로는 게이트웨이의 Basic 인증 대신 **토큰 하나**로 인증하며, 요청 속도는 외부 IP 당 초당 5건(순간 30건)을 넘으면 429.
+- 외부에서는 반드시 `https` 를 쓴다. 8065 는 공유기에서 열지 않는다.
+- 토큰은 파이의 `/opt/pi-led/local/api.json`(본인만 읽기)에 있다. 저장소·로그·URL 에 넣지 않고, 앱에는 보안 저장소에 넣는다.
+- **토큰을 가진 사람은 문구를 바꾸고, 실내 온습도와 움직임(집에 사람이 있는지)을 볼 수 있다.** 유출되면 새로 만든다(7절).
 - `/docs` 같은 문서·탐색 페이지는 없다. 이 파일이 명세다. 브라우저용 CORS 도 없다(서버·앱에서 호출).
 
 ## 2. 끝점
@@ -84,7 +93,7 @@
 
 ## 6. 예
 
-    BASE=http://<파이 주소>:8065
+    BASE=https://<게이트웨이 도메인>:8081/api/pi-led
     AUTH="Authorization: Bearer $PI_LED_TOKEN"
     JSON="Content-Type: application/json"
 
@@ -107,6 +116,12 @@
     cd /opt/pi-led
     python3 tools/project.py api-setup --bind 127.0.0.1 --bind <파이 tailscale 주소>
     sudo systemctl restart pi-led-renderer
+
+### 외부 공개 (게이트웨이)
+
+`deploy/nginx/pi-led.conf` 를 게이트웨이의 `routes/` 에 두고, 도메인용 server 블록이 특정 파일만 읽으면 그 블록에 `include /gateway/routes/pi-led.conf;` 를 더한 뒤 `nginx -t` 후 reload 한다. 게이트웨이는 다른 프로젝트 소유라, 그 프로젝트의 설정 설치 스크립트를 다시 돌리면 include 줄이 지워질 수 있다(외부에서만 404 가 되면 확인). 닫으려면 그 줄과 파일을 지운다.
+
+토큰 새로 만들기: `local/api.json` 을 지우고 `api-setup` 을 다시 실행한 뒤 렌더러를 다시 켠다.
 
 `local/api.json` 이 없으면 API 는 꺼져 있다. 끄려면 파일을 지우고 렌더러를 다시 켠다. 등록된 문구는 `local/board.json`.
 주소를 아직 쓸 수 없으면(부팅 직후 Tailscale 준비 전) 30초마다 다시 시도한다.
