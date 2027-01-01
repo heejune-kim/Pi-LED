@@ -39,47 +39,54 @@ def build(cfg, items, news=None, weather=None, indoor=None):
                           for n in range(_EXTRA_PAGES)]
         if indoor is not None and interludes and n % between == 0:
             slots.append(_indoor_slot(item['id'], width, height, indoor, interludes[-1]['seconds']))
+            slots.append(_motion_slot(item['id'], width, height, indoor, interludes[-1]['seconds']))
         slots.append(_content_slot(item, width, height, n + 1))
     return slots
 
 
-def _forecast_slot(anchor, width, height, weather, seconds=7):
+def _optional_slot(kind, anchor, seconds, data, build):
+    """보여줄 것이 있을 때만 장면을 만드는 Slot. data() 가 None 이면 건너뛴다."""
     def make():
-        info = weather.forecast()
-        if info is None:
-            return None              # 비·눈 소식이 없으면 건너뛴다
-        return scenes.REGISTRY['forecast'](width, height, info=info)
-    return Slot('forecast@' + anchor, seconds, make, 'forecast')
+        value = data()
+        return None if value is None else build(value)
+    return Slot('%s@%s' % (kind, anchor), seconds, make, kind)
+
+
+def _forecast_slot(anchor, width, height, weather, seconds=7):
+    return _optional_slot('forecast', anchor, seconds, weather.forecast,
+                          lambda info: scenes.REGISTRY['forecast'](width, height, info=info))
 
 
 _EXTRA_PAGES = 4                              # 습도, 전망, 안내 두 장
 
 
 def _extra_slot(anchor, index, width, height, weather, seconds=7):
-    def make():
+    def page():
         pages = weather.extra_pages()
-        if index >= len(pages):
-            return None                       # 알릴 것이 없으면 건너뛴다
-        page = pages[index]
-        return scenes.REGISTRY['weather_page'](width, height, kind=page[0], info=page[1])
-    return Slot('extra@%s#%d' % (anchor, index), seconds, make, 'weather_page')
+        return pages[index] if index < len(pages) else None     # 알릴 것이 없으면 건너뛴다
+
+    slot = _optional_slot('extra', anchor, seconds, page,
+                          lambda found: scenes.REGISTRY[found[0]](width, height, info=found[1]))
+    slot.id, slot.title = '%s#%d' % (slot.id, index), 'weather_page'
+    return slot
 
 
 def _indoor_slot(anchor, width, height, indoor, seconds):
-    def make():
-        info = indoor.get()
-        if info is None:
-            return None              # 센서가 꺼져 있거나 값이 오래되면 건너뛴다
-        return scenes.REGISTRY['indoor'](width, height, info=info)
-    return Slot('indoor@' + anchor, seconds, make, 'indoor')
+    return _optional_slot('indoor', anchor, seconds, indoor.get,    # 센서가 꺼지면 건너뛴다
+                          lambda info: scenes.REGISTRY['indoor'](width, height, info=info))
+
+
+def _motion_slot(anchor, width, height, indoor, seconds):
+    def known():                              # 센서도 꺼져 있고 기록도 없으면 건너뛴다
+        return None if indoor.presence() == (None, None) else True
+
+    return _optional_slot('motion', anchor, seconds, known,
+                          lambda _: scenes.REGISTRY['motion'](width, height))
 
 
 def _news_slot(anchor, width, height, news, size=9):
-    def make():
-        entry = news.next_headline()
-        if entry is None:
-            return None              # 뉴스가 없으면 건너뛴다
+    def build(entry):
         source, when, headline = entry
         label = '%s %s' % (source, datetime.fromtimestamp(when, KST).strftime('%H:%M'))
         return scenes.REGISTRY['news'](width, height, source=label, headline=headline, size=size)
-    return Slot('news@' + anchor, 15, make, 'news')
+    return _optional_slot('news', anchor, 15, news.next_headline, build)

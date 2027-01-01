@@ -4,6 +4,7 @@ import signal
 import threading
 import time
 
+from pi_led.api import service
 from pi_led.output.protocol import FrameClient
 from pi_led.sim.server import make_engine
 
@@ -11,6 +12,7 @@ from pi_led.sim.server import make_engine
 def run(cfg, socket_path, seed=1, max_frames=None):
     logging.basicConfig(level=logging.INFO, format='%(name)s: %(message)s')
     engine = make_engine(cfg, seed)
+    service.attach(engine)
     client = FrameClient(socket_path, cfg['width'], cfg['height'])
     stop = engine.stop
     if threading.current_thread() is threading.main_thread():

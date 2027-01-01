@@ -20,6 +20,7 @@ from pi_led.scenes import media
 from pi_led import timeutil, userenv
 from pi_led.info import indoor, outlook
 from pi_led.scenes import sky
+from pi_led.scenes import motion
 from pi_led.scenes.base import Snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -282,7 +283,7 @@ class PageTimeTest(unittest.TestCase):
         times = {s.id.split('@')[0]: s.seconds
                  for s in program.build(cfg, items, weather=provider) if '@' in s.id}
         self.assertEqual({times[k] for k in ('clock', 'weather', 'forecast', 'extra')}, {12})
-        for name in ('weather', 'forecast', 'weather_page'):
+        for name in ('weather', 'forecast', 'humidity', 'outlook', 'advice'):
             self.assertIsNone(getattr(scenes.create(name, 64, 32), 'seconds', None), name)
 
 
@@ -291,7 +292,7 @@ class PageAnimationTest(unittest.TestCase):
         pages = [('advice', {'icon': i, 'lines': ['내일 눈 소식', '빙판길 조심']})
                  for i in ('snow', 'rain', 'cold', 'hot', 'drop', 'swing')]
         for kind, info in pages:
-            scene = scenes.REGISTRY['weather_page'](64, 32, kind=kind, info=info)
+            scene = scenes.REGISTRY[kind](64, 32, info=info)
             shots = []
             for ms in (1000, 1400):
                 frame = Frame()
@@ -345,6 +346,42 @@ class IndoorTest(unittest.TestCase):
             config.validate(dict(cfg, indoor={'address': 'DUE-BT'}))
 
 
+class MotionPageTest(unittest.TestCase):
+    ADDRESS = {'address': '00:11:22:33:44:55'}
+
+    def test_date_and_time_of_the_last_motion(self):
+        self.assertEqual(motion.labels(datetime(2027, 1, 1, 0, 5)), ('1/1(금)', '오전 12:05'))
+        self.assertEqual(motion.labels(datetime(2026, 12, 31, 13, 0)), ('12/31(목)', '오후 1:00'))
+        font = kfont.load(9)
+        for text in motion.labels(datetime(2026, 12, 28, 12, 58)) + ('최근 감지', '기록 없음'):
+            self.assertLessEqual(font.width(text) + 7, 64, text)
+        scene = scenes.create('motion', 64, 32)
+        green = (60, 230, 90)
+        for presence, detecting in (((True, NOW), True), ((False, NOW), False), ((False, None), False)):
+            frame = Frame()
+            scene.render(frame, 0, Snapshot(NOW, {'presence': presence}))
+            found = any(frame.get(x, y) == green for x in range(64) for y in range(11))
+            self.assertEqual(found, detecting, presence)
+
+    def test_only_the_last_time_is_kept_across_restarts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'motion.json'
+            when = [datetime(2027, 1, 1, 9, 0, 0)]
+            provider = indoor.Provider(self.ADDRESS, wall=lambda: when[0], store_file=path)
+            provider.feed('PIR MOTION @1.0s')
+            when[0] = datetime(2027, 1, 1, 9, 0, 30)
+            provider.feed('PIR idle @31.0s')
+            again = indoor.Provider(self.ADDRESS, store_file=path)
+            self.assertEqual(again.presence(), (None, datetime(2027, 1, 1, 9, 0, 30)))
+            self.assertEqual(json.loads(path.read_text()),
+                             {'last_motion_at': '2027-01-01T09:00:30+09:00'})
+            cfg = dict(config.load(ROOT / 'config' / 'example.json'), news=None)
+            items = [{'id': 'a', 'type': 'scene', 'scene': 'fire', 'seconds': 5}]
+            for source, shown in ((again, True), (indoor.Provider(self.ADDRESS), False)):
+                slot = [s for s in program.build(cfg, items, indoor=source) if s.id == 'motion@a'][0]
+                self.assertEqual(slot.make() is not None, shown)
+
+
 class OutlookTest(unittest.TestCase):
     @staticmethod
     def temps():
@@ -369,7 +406,7 @@ class OutlookTest(unittest.TestCase):
                     (datetime(2026, 12, 26, 19, tzinfo=timeutil.KST), '눈')]
             view = outlook.outlook(temps or self.temps(), snow, when)
             frame = Frame()
-            scenes.REGISTRY['weather_page'](64, 32, kind='outlook', info=view).render(
+            scenes.REGISTRY['outlook'](64, 32, info=view).render(
                 frame, 2000, Snapshot(NOW))
             return view, frame
         today, frame = draw(9)
@@ -403,7 +440,7 @@ class OutlookTest(unittest.TestCase):
         pages = provider.extra_pages()
         self.assertEqual([k for k, _ in pages], ['humidity', 'outlook', 'advice', 'advice'])
         for kind, info in pages:
-            scenes.REGISTRY['weather_page'](64, 32, kind=kind, info=info).render(
+            scenes.REGISTRY[kind](64, 32, info=info).render(
                 Frame(), 1000, Snapshot(NOW))
         calm = {'day': '오늘', 'rows': [{'low': 10, 'high': 18, 'feels_high': 18, 'sky': None}] * 2}
         self.assertEqual(outlook.advice(calm, 50), [])

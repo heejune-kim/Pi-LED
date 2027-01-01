@@ -1,11 +1,11 @@
 """한글 문자열 출력 API (docs/KOREAN_TEXT.md). Python 3.7."""
 import json
-import os
 import time
 from pathlib import Path
 
 from pi_led.gfx import fit, kfont
 from pi_led.gfx.frame import Frame
+from pi_led.fsutil import write_atomic
 
 COLORS = {
     'white': (255, 255, 255), '흰색': (255, 255, 255), 'red': (255, 50, 40), '빨강': (255, 50, 40),
@@ -16,6 +16,15 @@ COLORS = {
 }
 SCROLL_PX_S = 9.0          # 위로 올리는 속도
 HOLD_TOP_S, HOLD_END_S = 1.5, 2.0
+
+
+def scroll_offset(seconds, travel):
+    """세로 스크롤: 위에서 잠시 멈췄다가 travel 점까지 올린다."""
+    return int(max(0.0, min(travel, (seconds - HOLD_TOP_S) * SCROLL_PX_S)))
+
+
+def scroll_duration(travel):
+    return HOLD_TOP_S + travel / SCROLL_PX_S + HOLD_END_S
 
 
 def parse_color(value):
@@ -82,7 +91,7 @@ class Layout:
         self.mode, self.size = 'scroll', 11
         self.lines = wrap(text, kfont.load(11), width)
         self.travel = len(self.lines) * 12 - height
-        self.duration = HOLD_TOP_S + self.travel / SCROLL_PX_S + HOLD_END_S
+        self.duration = scroll_duration(self.travel)
 
     def draw(self, frame, elapsed_ms, color, top=0):
         """frame 의 top 행부터 height 만큼의 영역에 그린다(영역 밖은 잘린다)."""
@@ -93,7 +102,7 @@ class Layout:
             return
         area = Frame(self.width, self.height)
         t = elapsed_ms / 1000.0 % self.duration
-        offset = int(max(0.0, min(self.travel, (t - HOLD_TOP_S) * SCROLL_PX_S)))
+        offset = scroll_offset(t, self.travel)
         draw_text(area, '\n'.join(self.lines), color, y=-offset)
         # 검은 점은 비워 두어 배경이 있으면 그대로 보이게 한다.
         for i in range(0, len(area.buf), 3):
@@ -123,9 +132,7 @@ def post(path, text, color='white', seconds=10, clock=time.time):
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {'text': text, 'color': parse_color(color), 'until': clock() + seconds,
                'id': clock()}
-    tmp = path.with_suffix('.tmp')
-    tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding='utf-8')
-    os.replace(str(tmp), str(path))
+    write_atomic(path, json.dumps(payload, ensure_ascii=False))
 
 
 def read_posted(path, clock=time.time):

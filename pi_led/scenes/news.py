@@ -21,7 +21,7 @@ class News(Scene):
         self.top = max(0, (height - total) // 2)        # 짧으면 가운데
         self.travel = max(0, total - height)
         if self.travel:
-            duration = text.HOLD_TOP_S + self.travel / text.SCROLL_PX_S + text.HOLD_END_S
+            duration = text.scroll_duration(self.travel)
         else:
             duration = 2.0 + 0.15 * len(headline)
         super().__init__(width, height, seed)
@@ -29,8 +29,7 @@ class News(Scene):
 
     def render(self, frame, elapsed_ms, snapshot):
         frame.clear()
-        scrolled = (elapsed_ms / 1000.0 - text.HOLD_TOP_S) * text.SCROLL_PX_S
-        y = self.top - int(max(0.0, min(self.travel, scrolled)))
+        y = self.top - text.scroll_offset(elapsed_ms / 1000.0, self.travel)
         self.head.center(frame, y, self.source, _HEAD_COLOR)
         for n, line in enumerate(self.lines):
             self.body.center(frame, y + _HEAD_PITCH + n * self.pitch, line, _BODY_COLOR)

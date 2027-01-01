@@ -172,6 +172,13 @@ def cmd_say(args):
     return 0
 
 
+def cmd_api_setup(args):
+    from pi_led.api import service
+    path = service.setup(ROOT / 'local', args.bind, args.port)
+    print('%s 를 만들었습니다(토큰은 파일 안에 있습니다). 렌더러를 다시 켜면 적용됩니다.' % path)
+    return 0
+
+
 def cmd_test(args):
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
     if args.update_golden:
@@ -224,6 +231,9 @@ def main():
     p.add_argument('text', nargs='+')
     p.add_argument('--color', default='white', help='#RRGGBB 또는 색 이름(빨강, red ...)')
     p.add_argument('--seconds', type=float)
+    p = add('api-setup', cmd_api_setup, '문구 API 설정 파일과 토큰 만들기')
+    p.add_argument('--bind', action='append', help='받을 주소(여러 번 가능, 기본 127.0.0.1)')
+    p.add_argument('--port', type=int, default=8065)
     p = add('test', cmd_test, '단위 및 golden 테스트')
     p.add_argument('--update-golden', action='store_true')
 

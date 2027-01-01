@@ -7,7 +7,19 @@ import time
 log = logging.getLogger('pi_led.info.polling')
 
 
-class Poller:
+class Feed:
+    """렌더 루프 밖의 데몬 스레드에서 도는 수집원. 하위 클래스는 run(stop) 을 구현한다."""
+
+    name = 'feed'
+
+    def run(self, stop):
+        raise NotImplementedError
+
+    def start(self, stop):
+        threading.Thread(target=self.run, args=(stop,), daemon=True, name=self.name).start()
+
+
+class Poller(Feed):
     name = 'poller'
     refresh_s = 600
     expire_s = 3600
@@ -42,8 +54,6 @@ class Poller:
             return None
         return cache[1]
 
-    def start(self, stop):
-        def loop():
-            while not stop.is_set():
-                stop.wait(self.refresh())
-        threading.Thread(target=loop, daemon=True, name=self.name).start()
+    def run(self, stop):
+        while not stop.is_set():
+            stop.wait(self.refresh())

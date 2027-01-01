@@ -118,4 +118,25 @@ deploy/ config/ docs/ tests/
 
 ## 실내 화면
 
-`info/indoor.py`(수신 스레드) → `scenes/indoor.py`. 날씨 묶음 뒤에 한 장, 같은 표시 시간. 움직임 값은 아직 쓰지 않는다.
+`info/indoor.py`(수신 스레드) → `scenes/indoor.py`. 날씨 묶음 뒤에 한 장, 같은 표시 시간. 그다음 "최근 감지" 한 장(`scenes/motion.py`, 날짜·시각, 감지 중이면 초록)이 이어지고, 같은 값을 `GET /v1/indoor` 로도 준다. 마지막 시각 하나만 `local/motion.json` 에 둔다.
+
+## 문구 API
+
+`api/server.py`(HTTP, 스레드) → `api/store.py`(검사·`local/board.json`) ← `api/board.py`(일정) → `scenes/board.py`(표시).
+렌더러 프로세스 안에서 돌며 `local/api.json` 이 있을 때만 켠다. 엔진은 애니메이션(id 에 `@` 가 없는 항목)이 끝나면 `Board.animation_done()` 을 부르고, 문구가 나오는 동안 재생 목록을 멈춘다. 명세는 [API.md](API.md).
+
+### 기존 재생에 영향이 없게 하는 장치
+
+- HTTP 는 별도 스레드, 동시 접속 8개까지. 렌더 스레드는 잠금 없이 불변 목록(`Store.view`)만 읽는다. 파일 저장·클립 검색은 API 스레드에서만 한다.
+- 문구가 없으면 프레임이 기능을 끈 것과 같다(테스트로 고정). 문구 쪽 예외는 그 기능만 끄고 재생은 계속한다.
+- 문구 화면은 줄 단위 점 묶음을 붙여 넣어 준비·프레임 시간을 줄였다.
+
+## 공통 틀 (새 기능을 넣을 때)
+
+| 틀 | 위치 | 하위 클래스 |
+|---|---|---|
+| `InfoPage`(지우고 `draw()`, 머리줄) | scenes/page.py | Forecast, Indoor, Motion, WeatherPage → Humidity·Outlook·Advice |
+| `Feed`(데몬 스레드 `run()`) | info/polling.py | Poller → 날씨·뉴스, indoor.Provider |
+| `_optional_slot`(보여줄 것이 있을 때만) | playback/program.py | 눈비·덧붙임·실내·감지·뉴스 |
+
+새 정보 화면은 `InfoPage` 를 상속하고 `scenes.REGISTRY` 에 등록한 뒤 slot 하나를 더한다. 파일 저장은 `fsutil.write_atomic`, 세로 스크롤 계산은 `gfx.text.scroll_offset`.

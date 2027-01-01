@@ -4,7 +4,7 @@ import math
 from pi_led.gfx import kfont
 from pi_led.gfx.frame import Frame
 from pi_led.info.outlook import comfort
-from .base import Scene
+from .page import InfoPage, draw_bitmap
 from .weather import outlined
 
 _ICONS = {
@@ -37,10 +37,7 @@ _DIGITS = {'0': '111101101101111', '1': '010110010010111', '2': '111001111100111
 
 
 def draw_icon(frame, x, y, name):
-    for dy, row in enumerate(_ICONS[name]):
-        for dx, c in enumerate(row):
-            if c == '#':
-                frame.set(x + dx, y + dy, _COLORS[name])
+    draw_bitmap(frame, x, y, _ICONS[name], _COLORS[name])
 
 
 def line_color(t):
@@ -76,27 +73,26 @@ def _mini(frame, x, y, text, rgb=(120, 120, 130)):
         x += 4
 
 
-class WeatherPage(Scene):
-    """kind: humidity | outlook | advice."""
+class WeatherPage(InfoPage):
+    """날씨 덧붙임 화면의 공통 부분. 내용(info)은 info.outlook 이 만든다."""
 
-    name = 'weather_page'
-    title = 'Weather page'
-
-    def __init__(self, width, height, seed=0, kind='humidity', info=None):
-        self.kind, self.info = kind, info or {'humidity': 45}
-        self.font = kfont.load(9)
+    def __init__(self, width, height, seed=0, info=None):
+        self.info = info or self.sample()
         super().__init__(width, height, seed)
 
-    def _title(self, frame, icon, text, rgb=(255, 255, 255)):
-        left = (frame.width - 12 - self.font.width(text)) // 2
-        draw_icon(frame, left, 1, icon)
-        self.font.draw(frame, left + 12, 0, text, rgb)
+    def sample(self):
+        """info 없이 만들 때(미리보기·시험) 쓰는 예."""
+        raise NotImplementedError
 
-    def render(self, frame, elapsed_ms, snapshot):
-        frame.clear()
-        getattr(self, '_' + self.kind)(frame, elapsed_ms / 1000.0)
 
-    def _humidity(self, frame, t):
+class HumidityPage(WeatherPage):
+    name = 'humidity'
+    title = 'Humidity'
+
+    def sample(self):
+        return {'humidity': 45}
+
+    def draw(self, frame, t, snapshot):
         value = self.info['humidity']
         # 아래에서 습도만큼 차오르는 옅은 물결.
         level = frame.height - int(frame.height * value / 100.0 * min(1.0, t / 1.2))
@@ -105,12 +101,20 @@ class WeatherPage(Scene):
             for y in range(max(0, top), frame.height):
                 frame.set(x, y, (0, 18, 55) if y > top else (20, 80, 160))
         text = Frame(frame.width, frame.height)      # 물결 위에서도 읽히게 따로 그려 얹는다
-        self._title(text, 'drop', '습도')
+        draw_icon(text, self.header(text, '습도', 12), 1, 'drop')
         kfont.load(11).center(text, 11, '%d%%' % value, (120, 220, 255))
         self.font.center(text, 22, comfort(value), (255, 255, 255))
         outlined(frame, text)
 
-    def _outlook(self, frame, t):
+
+class OutlookPage(WeatherPage):
+    name = 'outlook'
+    title = 'Outlook'
+
+    def sample(self):
+        return {'day': '오늘', 'curve': [(h, float(h % 12)) for h in range(24)], 'wet': [], 'now': None}
+
+    def draw(self, frame, t, snapshot):
         """24시간 기온 그래프. 세로축은 그날 범위에 맞추고(최소 10℃ 폭), 색이 절대 온도를 알린다."""
         info = self.info
         curve = info['curve']
@@ -167,7 +171,15 @@ class WeatherPage(Scene):
             for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
                 frame.set(x + dx, y + dy, (255, 255, 255))
 
-    def _advice(self, frame, t):
+
+class AdvicePage(WeatherPage):
+    name = 'advice'
+    title = 'Advice'
+
+    def sample(self):
+        return {'icon': 'cold', 'lines': ['많이 추워요', '장갑 챙기세요']}
+
+    def draw(self, frame, t, snapshot):
         icon = self.info['icon']
         _particles(frame, t, icon)
         text = Frame(frame.width, frame.height)

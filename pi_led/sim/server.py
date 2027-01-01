@@ -2,7 +2,6 @@
 원형 LED·밝기·gamma·glow 같은 표시 효과는 브라우저에서만 적용한다."""
 import json
 import logging
-import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,6 +9,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from pi_led import config
+from pi_led.fsutil import write_atomic
 from pi_led.playback import content, program
 from pi_led.info import indoor, news, weather
 from pi_led.gfx import text
@@ -29,6 +29,7 @@ class Engine:
                  say_file=None, library=None, news=None, state_file=None, indoor=None):
         self.cfg, self.library, self.news, self.state_file = cfg, library, news, state_file
         self.library_checked, self.saved_id = 0.0, None
+        self.board = None           # API 로 등록한 문구(api.board.Board)
         self.say_layout = None
         self.say_file, self.say, self.say_checked, self.say_ms = say_file, None, 0.0, 0.0
         self.weather, self.messages_file = weather, messages_file
@@ -75,15 +76,13 @@ class Engine:
 
     def remember(self):
         slot_id = self.scheduler.slot.id
-        if slot_id != self.saved_id and not slot_id.startswith(('clock@', 'weather@', 'forecast@', 'extra@', 'indoor@',
+        if slot_id != self.saved_id and not slot_id.startswith(('clock@', 'weather@', 'forecast@', 'extra@', 'indoor@', 'motion@',
                                                                  'news@')):
             log.info('play %s', slot_id)       # journalctl 로 무엇이 나왔는지 확인한다
         if self.state_file and slot_id != self.saved_id:
             self.saved_id = slot_id
             try:
-                tmp = Path(str(self.state_file) + '.tmp')
-                tmp.write_text(json.dumps({'id': slot_id}), encoding='utf-8')
-                os.replace(str(tmp), str(self.state_file))
+                write_atomic(self.state_file, json.dumps({'id': slot_id}))
             except OSError:
                 log.warning('cannot save state')
 
@@ -116,7 +115,8 @@ class Engine:
         messages = list(self.messages)
         if self.library is not None:
             messages = content.event_messages(self.library.events, self.clock().date()) + messages
-        return {'weather': self.weather.get() if self.weather else None, 'messages': messages}
+        return {'weather': self.weather.get() if self.weather else None, 'messages': messages,
+                'presence': self.indoor.presence() if self.indoor else (None, None)}
 
     def step(self, dt_ms):
         with self.lock:
@@ -132,13 +132,39 @@ class Engine:
                 self.frame.clear()
                 self.say_layout[1].draw(self.frame, self.say_ms, say['color'])
             else:
-                self.scheduler.tick(advance)
-                self.scheduler.render(self.frame, Snapshot(self.clock(), self.data_for_scenes()))
-                self.remember()
+                self.play(advance)
             self.render_ms = (time.perf_counter() - started) * 1000
             self.data = bytes(self.frame.buf)
             self.seq += 1
             self.fresh.notify_all()
+
+    def play(self, advance):
+        """재생 목록을 진행한다. 애니메이션이 끝난 자리에 등록 문구를 끼워 넣는다."""
+        snapshot = Snapshot(self.clock(), self.data_for_scenes())
+        if self.board_step(lambda board: board.render(self.frame, advance, snapshot)):
+            return
+        before = self.scheduler.slot.id
+        self.scheduler.tick(advance)
+        # 시계·날씨·뉴스 화면(id 에 @)이 아닌 항목이 끝났을 때만.
+        if '@' not in before and self.scheduler.slot.id != before:
+            def boundary(board):
+                board.animation_done()
+                return board.render(self.frame, 0, snapshot)
+            if self.board_step(boundary):
+                return
+        self.scheduler.render(self.frame, snapshot)
+        self.remember()
+
+    def board_step(self, action):
+        """문구 기능의 오류는 여기서 막는다. 실패하면 그 기능만 끄고 재생은 계속한다."""
+        if self.board is None:
+            return False
+        try:
+            return action(self.board)
+        except Exception:
+            log.exception('message board disabled')
+            self.board = None
+            return False
 
     def run(self):
         period = 1.0 / self.fps
@@ -194,7 +220,7 @@ def make_engine(cfg, seed=0):
     local = ROOT / 'local'
     local.mkdir(exist_ok=True)
     weather_feed = weather.Provider(cfg['weather']) if cfg.get('weather') else None
-    indoor_feed = indoor.Provider(cfg['indoor']) if cfg.get('indoor') else None
+    indoor_feed = indoor.Provider(cfg['indoor'], store_file=local / 'motion.json') if cfg.get('indoor') else None
     news_feed = news.Provider(cfg['news']['feeds'],
                               store_file=local / 'news.json') if cfg.get('news') else None
     library = content.Library(ROOT / cfg['content']['dir']) if cfg.get('content') else None
