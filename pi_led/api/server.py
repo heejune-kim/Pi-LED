@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from pi_led.api.preview import DEFAULT_FPS, FORMATS, MAX_FPS, Busy
-from pi_led.api.store import BACKGROUNDS, DEFAULTS, MAX_MESSAGES
+from pi_led.api.store import BACKGROUNDS, DEFAULTS, MAX_MESSAGES, validate
 
 log = logging.getLogger('pi_led.api')
 
@@ -81,10 +81,7 @@ def make_server(store, token, bind, port, clips=lambda: [], indoor=None, preview
                 raise ValueError('body must be 1..%d bytes' % MAX_BODY)
             return json.loads(self.rfile.read(length).decode('utf-8'))
 
-        def _preview(self, key, query):
-            item = store.get(key)
-            if item is None:
-                return self._fail(404, 'no such message')
+        def _preview(self, item, query):
             if preview is None:
                 return self._fail(404, 'preview is not available')
             options = {k: v[0] for k, v in parse_qs(query).items()}
@@ -118,7 +115,15 @@ def make_server(store, token, bind, port, clips=lambda: [], indoor=None, preview
                 if len(parts) == 4 and parts[:2] == ['v1', 'messages'] and parts[3] == 'preview':
                     if method != 'GET':
                         return self._fail(405, 'use GET')
-                    return self._preview(parts[2], url.query)
+                    item = store.get(parts[2])
+                    if item is None:
+                        return self._fail(404, 'no such message')
+                    return self._preview(item, url.query)
+                if parts == ['v1', 'preview']:         # 저장하지 않는 미리보기
+                    if method != 'POST':
+                        return self._fail(405, 'use POST')
+                    item = dict(validate(self._body(), store.media), id=None)
+                    return self._preview(item, url.query)
                 if len(parts) == 3 and parts[:2] == ['v1', 'messages']:
                     key = parts[2]
                     if method == 'GET':

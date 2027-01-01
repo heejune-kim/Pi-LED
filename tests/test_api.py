@@ -241,9 +241,10 @@ class PreviewTest(Temp):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 
-    def get(self, path):
+    def get(self, path, method='GET', body=None):
         conn = HTTPConnection('127.0.0.1', self.server.server_address[1], timeout=60)
-        conn.request('GET', path, headers={'Authorization': 'Bearer ' + TOKEN})
+        headers = {'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json'}
+        conn.request(method, path, None if body is None else json.dumps(body), headers)
         response = conn.getresponse()
         result = response.status, response.getheader('Content-Type'), response.read()
         conn.close()
@@ -266,6 +267,25 @@ class PreviewTest(Temp):
         frame = Frame()
         scene.render(frame, third['t_ms'], Snapshot(NOW))
         self.assertEqual(zlib.decompress(base64.b64decode(third['data'])), bytes(frame.buf))
+
+    def test_preview_without_saving(self):
+        body = {'text': '<red>가나</red>', 'seconds': 4}
+        status, _, data = self.get('/v1/preview?fps=5', 'POST', body)
+        posted = json.loads(data.decode())
+        self.assertEqual((status, posted['id'], self.store.list()), (200, None, []))
+        saved = self.store.add(body)
+        stored = json.loads(self.get('/v1/messages/%s/preview?fps=5' % saved['id'])[2].decode())
+        self.assertEqual(dict(stored, id=None), posted)
+        status, kind, _ = self.get('/v1/preview?format=apng&fps=2', 'POST', body)
+        self.assertEqual((status, kind), (200, 'image/apng'))
+        for bad in ({}, {'text': 'a', 'speed': 1}, {'text': 'a', 'id': 'x'},
+                    {'text': 'a', 'background': 'clip.none'}):
+            self.assertEqual(self.get('/v1/preview', 'POST', bad)[0], 400, bad)
+        self.assertEqual(self.get('/v1/preview?fps=0', 'POST', body)[0], 400)
+        self.assertEqual(self.get('/v1/preview')[0], 405)
+        self.previewer.slot.acquire()
+        self.addCleanup(self.previewer.slot.release)
+        self.assertEqual(self.get('/v1/preview', 'POST', body)[0], 429)
 
     def test_apng(self):
         item = self.store.add({'text': '안녕', 'mode': 'news'})

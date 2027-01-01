@@ -95,7 +95,9 @@ def to_apng(meta, frames, scale):
 def render(job):
     """job: {'id', 'body', 'media', 'width', 'height', 'display_fps', 'brightness', 'fps', 'format',
     'scale'}."""
-    scene = build_scene(job['id'], job['body'], lambda _: job['media'], job['width'], job['height'])
+    # id 가 없으면(저장하지 않은 문구) 배경 무늬의 씨앗은 0 이다.
+    scene = build_scene(job['id'] or '0', job['body'], lambda _: job['media'], job['width'],
+                        job['height'])
     meta, frames = sample(scene, job['display_fps'], job['fps'])
     meta = dict({'id': job['id']}, display=display_info(job['brightness']), **meta)
     return (to_apng if job['format'] == 'apng' else to_json)(meta, frames, job['scale'])
@@ -110,7 +112,7 @@ class Previewer:
         self.slot = threading.Semaphore(1)
 
     def __call__(self, item, fps=DEFAULT_FPS, form='json', scale=1):
-        """item: 저장된 문구(id 포함) → bytes. 만드는 중이면 Busy."""
+        """item: 검사한 문구(id 포함, 저장 안 했으면 None) → bytes. 만드는 중이면 Busy."""
         body = dict(item)
         key = body.pop('id')
         background = body.get('background') or ''

@@ -34,6 +34,7 @@
 | `PUT /v1/messages/{id}` | 전체 교체(빠진 항목은 기본값) | 200 |
 | `DELETE /v1/messages/{id}` | 삭제 `{"deleted": id}` | 200 |
 | `GET /v1/messages/{id}/preview` | 패널에 나오는 모습을 프레임으로(2.1절) | 200 |
+| `POST /v1/preview` | 저장하지 않고 본문 문구의 미리보기(2.1절) | 200 |
 | `GET /v1/backgrounds?q=` | 배경 장면 이름과 클립 id(최대 100개, `q` 로 검색) | 200 |
 | `GET /v1/defaults` | 기본값 | 200 |
 | `GET /v1/indoor` | 실내 온습도와 움직임(2절) | 200 |
@@ -65,6 +66,11 @@
 - 색은 밝기·보정을 적용하기 전 값이다. 실제 LED 는 설정 밝기만큼 어둡게 보인다.
 - 만드는 데 파이에서 몇 초 걸린다(클라이언트 제한 시간 60초 권장). 한 번에 하나만 만들며, 겹치면 429.
 - `apng` 도 `Authorization` 헤더가 필요하므로 웹에서는 받아서(blob) 표시한다.
+
+**저장 전 미리보기** `POST /v1/preview?fps=&format=&scale=`: 본문은 `POST /v1/messages` 와 같은 문구 항목이고 아무것도 저장하지 않는다. 응답 형식·매개변수·오류(400, 429)는 위와 같다. `id` 는 `null` 이다. 무늬가 난수인 기본 배경(`starfield` 등)은 등록 뒤의 배치와 다를 수 있다(움직임의 종류는 같다).
+
+    curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+      -d '{"text":"<red>안녕</red>","mode":"news"}' "$BASE/v1/preview?format=apng&scale=6" -o preview.png
 
 재생 예(JavaScript, `ctx` 는 64x32 canvas):
 
