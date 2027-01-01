@@ -235,7 +235,7 @@ class PreviewTest(Temp):
     def setUp(self):
         super().setUp()
         self.store = Store(self.dir / 'board.json')
-        self.previewer = preview.Previewer(lambda key: None, 64, 32, 60)
+        self.previewer = preview.Previewer(lambda key: None, 64, 32, 60, 50)
         self.server = server.make_server(self.store, TOKEN, '127.0.0.1', 0, preview=self.previewer)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
@@ -260,6 +260,8 @@ class PreviewTest(Temp):
         self.assertAlmostEqual(answer['duration_seconds'], scene.seconds, places=3)
         self.assertEqual(answer['display_frames'], int(round(scene.seconds * 60)))
         self.assertEqual(answer['frame_count'], len(answer['frames']))
+        self.assertEqual((answer['display']['brightness_percent'], answer['display']['pwm_bits'],
+                          answer['display']['bytes_per_pixel']), (50, 11, 3))
         third = answer['frames'][7]
         frame = Frame()
         scene.render(frame, third['t_ms'], Snapshot(NOW))

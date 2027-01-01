@@ -26,6 +26,13 @@ TIMEOUT_S = 60
 FORMATS = ('json', 'apng')
 
 
+def display_info(brightness):
+    """패널이 RGB 값을 어떻게 켜는지(docs/API.md 2.2절). 뒤 세 값은 LED 라이브러리 기본값이다."""
+    return {'panel': 'HUB75', 'scan': '1/16', 'pixel_order': 'row-major, top-left origin, R,G,B',
+            'bytes_per_pixel': 3, 'brightness_percent': brightness,
+            'luminance_correction': 'CIE1931', 'pwm_bits': 11}
+
+
 class Busy(Exception):
     pass
 
@@ -86,19 +93,20 @@ def to_apng(meta, frames, scale):
 
 
 def render(job):
-    """job: {'id', 'body', 'media', 'width', 'height', 'display_fps', 'fps', 'format', 'scale'}."""
+    """job: {'id', 'body', 'media', 'width', 'height', 'display_fps', 'brightness', 'fps', 'format',
+    'scale'}."""
     scene = build_scene(job['id'], job['body'], lambda _: job['media'], job['width'], job['height'])
     meta, frames = sample(scene, job['display_fps'], job['fps'])
-    meta = dict({'id': job['id']}, **meta)
+    meta = dict({'id': job['id']}, display=display_info(job['brightness']), **meta)
     return (to_apng if job['format'] == 'apng' else to_json)(meta, frames, job['scale'])
 
 
 class Previewer:
     """한 번에 하나만 만든다. 렌더러보다 낮은 우선순위의 자식 프로세스를 쓴다."""
 
-    def __init__(self, media, width, height, display_fps):
+    def __init__(self, media, width, height, display_fps, brightness):
         self.media, self.width, self.height = media, width, height
-        self.display_fps = display_fps
+        self.display_fps, self.brightness = display_fps, brightness
         self.slot = threading.Semaphore(1)
 
     def __call__(self, item, fps=DEFAULT_FPS, form='json', scale=1):
@@ -108,7 +116,7 @@ class Previewer:
         background = body.get('background') or ''
         job = {'id': key, 'body': body, 'width': self.width, 'height': self.height,
                'media': self.media(background) if background.startswith('clip.') else None,
-               'display_fps': self.display_fps, 'fps': fps, 'format': form, 'scale': scale}
+               'display_fps': self.display_fps, 'brightness': self.brightness, 'fps': fps, 'format': form, 'scale': scale}
         if not self.slot.acquire(blocking=False):
             raise Busy()
         try:

@@ -65,7 +65,8 @@ def _attach(engine, root):
                          media=clips.cached)
     server.start(store, settings, engine.stop, clips.names,
                  engine.indoor.status if engine.indoor else None,
-                 Previewer(clips, engine.frame.width, engine.frame.height, engine.fps))
+                 Previewer(clips, engine.frame.width, engine.frame.height, engine.fps,
+                           (engine.cfg.get('hub75') or {}).get('brightness_percent', 10)))
 
 
 def setup(local, bind=None, port=8065):

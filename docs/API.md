@@ -54,11 +54,15 @@
      "duration_seconds": 8.0, "display_fps": 60, "display_frames": 480,
      "preview_fps": 10, "frame_count": 80,
      "pixel_format": "rgb888", "encoding": "zlib+base64",
+     "display": {"panel": "HUB75", "scan": "1/16", "pixel_order": "row-major, top-left origin, R,G,B",
+                 "bytes_per_pixel": 3, "brightness_percent": 50,
+                 "luminance_correction": "CIE1931", "pwm_bits": 11},
      "frames": [{"t_ms": 0, "data": "eJzt..."}, {"t_ms": 100, "data": "..."}]}
 
 - `duration_seconds`: 패널에 머무는 시간. `display_fps`: 패널 렌더링 속도. `display_frames`: 그 시간 동안 패널에 보내는 장 수.
 - `data`: base64 → zlib 해제 → 6144바이트(64x32, 왼쪽 위부터 행 순서, 픽셀당 R,G,B).
-- 색은 밝기·감마를 적용하기 전 값이다. 실제 LED 는 설정 밝기만큼 어둡게 보인다.
+- `display`: 패널이 값을 켜는 방식(2.2절). `brightness_percent` 는 현재 설정값이다. `format=apng` 에는 이 정보가 없다.
+- 색은 밝기·보정을 적용하기 전 값이다. 실제 LED 는 설정 밝기만큼 어둡게 보인다.
 - 만드는 데 파이에서 몇 초 걸린다(클라이언트 제한 시간 60초 권장). 한 번에 하나만 만들며, 겹치면 429.
 - `apng` 도 `Authorization` 헤더가 필요하므로 웹에서는 받아서(blob) 표시한다.
 
@@ -75,6 +79,26 @@
     }));
     let n = 0;
     setInterval(() => ctx.putImageData(frames[n++ % frames.length], 0, 0), 1000 / r.preview_fps);
+
+### 2.2 패널 해상도와 RGB 저장·표시 방식
+
+**패널**: HUB75 P3, 가로 64 × 세로 32(2,048 픽셀), 1/16 스캔, 한 장.
+
+**저장(미리보기 `data`, 렌더러와 데몬 사이도 같음)**: RGB888, 픽셀당 3바이트(R, G, B 각 0~255), 알파 없음. 왼쪽 위 (0,0)부터 가로줄 순서.
+
+    픽셀 (x, y) 의 시작 위치 = (y * 64 + x) * 3      한 프레임 = 64 * 32 * 3 = 6144 바이트
+
+**표시**: LED 라이브러리(rpi-rgb-led-matrix)가 받은 값을 그대로 전류에 비례시키지 않고 다음처럼 바꿔 켠다.
+
+1. 밝기 설정 B(기본 50%)를 곱한다: `v = 값 / 255 * B` (0~100)
+2. 사람 눈에 고르게 보이도록 CIE1931 보정: `d = v / 902.3` (v ≤ 8), 아니면 `((v + 16) / 116)^3`
+3. 11비트(0~2047) PWM 점등 시간 `round(2047 * d)` 로 색마다 켠다. 화면은 위아래 16줄씩 두 줄을 동시에 번갈아 켠다.
+
+| 저장값 (B=50) | 0 | 64 | 128 | 255 |
+|---|---|---|---|---|
+| 점등 비율 | 0% | 1.5% | 4.4% | 18.4% |
+
+**미리보기 화면에서**: 저장값을 그대로 그리면 된다. 일반 모니터도 비슷한 밝기 곡선을 쓰므로 위 보정을 다시 적용하면 너무 어두워진다. LED 특유의 번짐·색감까지 같지는 않다.
 
 ### 실내 정보 `GET /v1/indoor`
 
