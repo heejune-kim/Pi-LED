@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from pi_led import config
 from pi_led.playback import content, program
-from pi_led.info import news, weather
+from pi_led.info import indoor, news, weather
 from pi_led.gfx import text
 from pi_led.gfx.frame import Frame
 from pi_led.scenes.base import Snapshot
@@ -26,12 +26,13 @@ LOOPBACK = ('127.0.0.1', 'localhost', '::1')
 
 class Engine:
     def __init__(self, cfg, seed=0, clock=now_kst, weather=None, messages_file=None,
-                 say_file=None, library=None, news=None, state_file=None):
+                 say_file=None, library=None, news=None, state_file=None, indoor=None):
         self.cfg, self.library, self.news, self.state_file = cfg, library, news, state_file
         self.library_checked, self.saved_id = 0.0, None
         self.say_layout = None
         self.say_file, self.say, self.say_checked, self.say_ms = say_file, None, 0.0, 0.0
         self.weather, self.messages_file = weather, messages_file
+        self.indoor = indoor
         self.messages, self.messages_read = [], 0.0
         self.fps = cfg['fps']
         self.scheduler = Scheduler(config.playlist(cfg) if library is None else
@@ -58,7 +59,8 @@ class Engine:
         self.library_checked = time.monotonic()
         if not self.library.refresh(self.clock().date()):
             return
-        slots = program.build(self.cfg, self.library.playlist(), self.news, weather=self.weather)
+        slots = program.build(self.cfg, self.library.playlist(), self.news, weather=self.weather,
+                              indoor=self.indoor)
         if slots:
             self.scheduler.set_slots(slots)
             log.info('playlist: %d slots', len(slots))
@@ -73,7 +75,7 @@ class Engine:
 
     def remember(self):
         slot_id = self.scheduler.slot.id
-        if slot_id != self.saved_id and not slot_id.startswith(('clock@', 'weather@', 'forecast@', 'extra@',
+        if slot_id != self.saved_id and not slot_id.startswith(('clock@', 'weather@', 'forecast@', 'extra@', 'indoor@',
                                                                  'news@')):
             log.info('play %s', slot_id)       # journalctl 로 무엇이 나왔는지 확인한다
         if self.state_file and slot_id != self.saved_id:
@@ -192,13 +194,14 @@ def make_engine(cfg, seed=0):
     local = ROOT / 'local'
     local.mkdir(exist_ok=True)
     weather_feed = weather.Provider(cfg['weather']) if cfg.get('weather') else None
+    indoor_feed = indoor.Provider(cfg['indoor']) if cfg.get('indoor') else None
     news_feed = news.Provider(cfg['news']['feeds'],
                               store_file=local / 'news.json') if cfg.get('news') else None
     library = content.Library(ROOT / cfg['content']['dir']) if cfg.get('content') else None
-    engine = Engine(cfg, seed, weather=weather_feed, news=news_feed, library=library,
+    engine = Engine(cfg, seed, indoor=indoor_feed, weather=weather_feed, news=news_feed, library=library,
                     messages_file=local / 'messages.txt', say_file=local / 'say.json',
                     state_file=local / 'state.json' if library else None)
-    for feed in (weather_feed, news_feed):
+    for feed in (weather_feed, news_feed, indoor_feed):
         if feed:
             feed.start(engine.stop)
     return engine

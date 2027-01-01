@@ -43,6 +43,14 @@ def validate(cfg):
             raise ValueError('interlude seconds must be positive')
     if 'interlude_every' in cfg:
         integer(cfg, 'interlude_every', 1, 1000)
+    indoor = cfg.get('indoor')
+    if indoor is not None:
+        parts = str(indoor.get('address', '')).split(':')
+        if len(parts) != 6 or not all(len(p) == 2 and all(c in '0123456789abcdefABCDEF' for c in p)
+                                      for p in parts):
+            raise ValueError('indoor.address must be a Bluetooth MAC')
+        if not 1 <= indoor.get('channel', 1) <= 30:
+            raise ValueError('indoor.channel must be 1..30')
     weather = cfg.get('weather')
     if weather is not None:
         if not (isinstance(weather.get('name'), str)
@@ -64,12 +72,15 @@ def _interludes(cfg):
 
 
 def load(path):
-    """path 옆 ../local/ 의 weather.json(지역)과 .env(사용자 설정)로 덮어쓴다(git 제외 파일)."""
+    """path 옆 ../local/ 의 weather.json(지역), indoor.json(실내 센서), .env(사용자 설정)로 덮어쓴다(git 제외 파일)."""
     path = Path(path)
     cfg = json.loads(path.read_text(encoding='utf-8'))
     override = path.resolve().parent.parent / 'local' / 'weather.json'
     if override.is_file():
         cfg['weather'] = json.loads(override.read_text(encoding='utf-8'))
+    indoor = override.with_name('indoor.json')          # 센서 모듈 주소(git 제외)
+    if indoor.is_file():
+        cfg['indoor'] = json.loads(indoor.read_text(encoding='utf-8'))
     userenv.apply(cfg, userenv.read(override.with_name('.env')))
     return validate(cfg)
 

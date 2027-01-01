@@ -5,6 +5,7 @@ import contextlib
 import io
 import sys
 import tempfile
+import threading
 import unittest
 from datetime import date, datetime
 from pathlib import Path
@@ -17,7 +18,7 @@ from pi_led.sim.server import Engine
 from pi_led.gfx.frame import Frame
 from pi_led.scenes import media
 from pi_led import timeutil, userenv
-from pi_led.info import outlook
+from pi_led.info import indoor, outlook
 from pi_led.scenes import sky
 from pi_led.scenes.base import Snapshot
 
@@ -297,6 +298,51 @@ class PageAnimationTest(unittest.TestCase):
                 scene.render(frame, ms, Snapshot(NOW))
                 shots.append(bytes(frame.buf))
             self.assertNotEqual(shots[0], shots[1], info['icon'])
+
+
+class IndoorTest(unittest.TestCase):
+    ADDRESS = {'address': '00:11:22:33:44:55'}
+
+    def test_lines_from_the_board(self):
+        now = [100.0]
+        provider = indoor.Provider(self.ADDRESS, clock=lambda: now[0])
+        self.assertIsNone(provider.get())
+        for line in ('=41.7 %  PIR=0', 'T=24.4 C  RH=42.7 %  PIR=1', 'PIR idle @302.4s'):
+            provider.feed(line)
+        self.assertEqual(provider.get(), {'temp': 24.4, 'humidity': 42.7})
+        now[0] += indoor.FRESH_S + 1
+        self.assertIsNone(provider.get())                  # 오래된 값은 숨긴다
+        provider.feed('T=24.4 C  RH=42.7 %  PIR=0')
+        provider.feed('SENSOR ERROR (check wiring)  PIR=0')
+        self.assertIsNone(provider.get())
+
+    def test_split_packets_and_disconnect(self):
+        class Fake:
+            chunks = [b'T=-3.5 C  RH=1', b'9.0 %  PIR=0\r\nPIR MOTION', b' @1.0s\r\n', b'']
+            closed = False
+
+            def recv(self, size):
+                return self.chunks.pop(0)
+
+            def close(self):
+                self.closed = True
+
+        fake = Fake()
+        provider = indoor.Provider(self.ADDRESS, connector=lambda *a: fake)
+        self.assertEqual(provider.listen(threading.Event()), 2)
+        self.assertEqual(provider.get(), {'temp': -3.5, 'humidity': 19.0})
+        self.assertTrue(fake.closed)
+
+    def test_page_appears_only_with_data(self):
+        provider = indoor.Provider(self.ADDRESS)
+        items = [{'id': 'a', 'type': 'scene', 'scene': 'fire', 'seconds': 5}]
+        cfg = dict(config.load(ROOT / 'config' / 'example.json'), news=None)
+        slot = [s for s in program.build(cfg, items, indoor=provider) if s.id == 'indoor@a'][0]
+        self.assertEqual((slot.seconds, slot.make()), (12, None))
+        provider.feed('T=22.0 C  RH=28.0 %  PIR=0')
+        slot.make().render(Frame(), 700, Snapshot(NOW))
+        with self.assertRaises(ValueError):
+            config.validate(dict(cfg, indoor={'address': 'DUE-BT'}))
 
 
 class OutlookTest(unittest.TestCase):

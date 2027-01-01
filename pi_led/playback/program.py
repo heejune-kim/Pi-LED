@@ -15,7 +15,7 @@ def _content_slot(item, width, height, seed):
     return Slot(item['id'], item['seconds'], make)
 
 
-def build(cfg, items, news=None, weather=None):
+def build(cfg, items, news=None, weather=None, indoor=None):
     width, height = cfg['width'], cfg['height']
     interludes = cfg.get('interlude') or []
     between = cfg.get('interlude_every', 1)        # 몇 항목마다 시계·날씨를 넣을지
@@ -37,6 +37,8 @@ def build(cfg, items, news=None, weather=None):
                 slots.append(_forecast_slot(item['id'], width, height, weather, extra['seconds']))
                 slots += [_extra_slot(item['id'], n, width, height, weather, extra['seconds'])
                           for n in range(_EXTRA_PAGES)]
+        if indoor is not None and interludes and n % between == 0:
+            slots.append(_indoor_slot(item['id'], width, height, indoor, interludes[-1]['seconds']))
         slots.append(_content_slot(item, width, height, n + 1))
     return slots
 
@@ -61,6 +63,15 @@ def _extra_slot(anchor, index, width, height, weather, seconds=7):
         page = pages[index]
         return scenes.REGISTRY['weather_page'](width, height, kind=page[0], info=page[1])
     return Slot('extra@%s#%d' % (anchor, index), seconds, make, 'weather_page')
+
+
+def _indoor_slot(anchor, width, height, indoor, seconds):
+    def make():
+        info = indoor.get()
+        if info is None:
+            return None              # 센서가 꺼져 있거나 값이 오래되면 건너뛴다
+        return scenes.REGISTRY['indoor'](width, height, info=info)
+    return Slot('indoor@' + anchor, seconds, make, 'indoor')
 
 
 def _news_slot(anchor, width, height, news, size=9):

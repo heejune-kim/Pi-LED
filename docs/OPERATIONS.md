@@ -80,3 +80,9 @@ unit 은 `/etc/systemd/system` 에 설치하고 타이머 두 개만 enable 한�
 
     sudo ln -sfn /opt/pi-led/tools/led.py /usr/local/bin/pi-led
     ln -sfn /opt/pi-led/local/.env ~/pi-led.env
+
+## 실내 센서 화면
+
+페어링(`bluetoothctl`)한 뒤 `/opt/pi-led/local/indoor.json` 에 주소를 적고 렌더러를 다시 켠다. 파일이 없으면 기능이 꺼진다.
+
+    {"address": "<MAC>", "channel": 1}

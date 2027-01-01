@@ -62,3 +62,11 @@ catalog.json, events.json, sidecar 형식은 [CONTENT](CONTENT.md).
 ## 7. 외부
 
 Open-Meteo `v1/forecast?current=temperature_2m,relative_humidity_2m,weather_code`(5분), 언론사 RSS(10분, 제목만, DOCTYPE/ENTITY 거부, 1MB 상한, pubDate 12시간 이내만, 최신순), Noto Animated Emoji(하루 1회).
+
+## 실내 센서 (블루투스 SPP, 받기 전용)
+
+Arduino-DUE 저장소의 센서 보드(HC-06 계열, RFCOMM 채널 1, 9600 8N1)가 보내는 ASCII 줄을 받는다. 원 규격은 그 저장소의 `docs/PROTOCOL.md`.
+
+- 사용: `T=24.4 C  RH=42.7 %  PIR=0` (2초마다). `SENSOR ERROR ...` 는 값을 버린다. 그 밖의 줄(움직임 이벤트, 잘린 첫 줄)은 지금은 무시한다.
+- 30초 넘게 새 값이 없으면 화면을 건너뛴다. 끊기면 15초부터 최대 300초 간격으로 다시 연결한다.
+- 모듈은 한 번에 한 기기만 연결된다. 다른 수신 프로그램과 동시에 쓸 수 없다.
