@@ -82,7 +82,7 @@ class BoardMessage(Scene):
     title = 'Board'
 
     def __init__(self, width, height, seed=0, chars=(('?', (255, 255, 255)),), mode='scroll',
-                 direction='right', speed=24, seconds=None, background=None, brightness=35):
+                 direction='left', speed=24, seconds=None, background=None, brightness=35):
         self.mode, self.direction, self.speed = mode, direction, float(speed)
         self.background = background
         self.dim = bytes(v * int(brightness) // 100 for v in range(256))

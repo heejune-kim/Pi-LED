@@ -50,6 +50,7 @@ class MarkupTest(unittest.TestCase):
 class ValidateTest(unittest.TestCase):
     def test_defaults_and_errors(self):
         body = validate({'text': '안녕'})
+        self.assertEqual(body['direction'], 'left')                  # 우→좌가 기본
         self.assertEqual((body['mode'], body['repeat'], body['background']),
                          ('scroll', {'every_scenes': 3}, None))
         for bad in ({}, {'text': ' '}, {'text': 'x' * 501}, {'text': 'x', 'mode': 'big'},

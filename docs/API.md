@@ -53,7 +53,7 @@
 | `enabled` | `true` | `false` 면 보관만 한다 |
 | `color` | `"white"` | 태그 밖 글자색. 이름, `"#RRGGBB"`, `[r,g,b]` |
 | `mode` | `"scroll"` | `scroll`: 큰 글자(22줄) 가로 스크롤. `news`: 작은 글자(9px) 줄바꿈 + 위아래 스크롤 |
-| `direction` | `"right"` | `scroll` 전용. `right`: 왼쪽에서 들어와 오른쪽으로. `left`: 오른쪽에서 들어와 왼쪽으로(첫 글자부터 읽힌다) |
+| `direction` | `"left"` | `scroll` 전용. `left`: 오른쪽에서 들어와 왼쪽으로(첫 글자부터 읽힌다). `right`: 왼쪽에서 들어와 오른쪽으로 |
 | `speed` | `24` | `scroll` 속도 8~80 (점/초) |
 | `seconds` | `null` | 표시 시간 3~120초. `null` 이면 한 번 지나가는(다 읽는) 시간. 짧게 줘도 한 번은 끝까지, 최대 120초 |
 | `background` | `null` | 움직이는 배경. 장면: `aquarium balls chomp fire fireworks matrix meteor plasma rainbow snow starfield`, 또는 클립 `clip.<이름>` |
@@ -91,7 +91,7 @@
     # 등록: 수족관 배경의 큰 글자, 애니 5개마다
     curl -sS -X POST $BASE/v1/messages -H "$AUTH" -H "$JSON" -d '{
       "text": "<red>택배</red> 왔어요", "background": "aquarium",
-      "direction": "left", "repeat": {"every_scenes": 5}}'
+      "repeat": {"every_scenes": 5}}'
 
     # 작은 글자로, 1월 2일 아침에만 30분 간격
     curl -sS -X POST $BASE/v1/messages -H "$AUTH" -H "$JSON" -d '{

@@ -16,7 +16,7 @@ MAX_MESSAGES = 30
 MAX_TEXT = 500
 BACKGROUNDS = ('aquarium', 'balls', 'chomp', 'fire', 'fireworks', 'matrix', 'meteor', 'plasma',
                'rainbow', 'snow', 'starfield')
-DEFAULTS = {'enabled': True, 'color': 'white', 'mode': 'scroll', 'direction': 'right',
+DEFAULTS = {'enabled': True, 'color': 'white', 'mode': 'scroll', 'direction': 'left',
             'speed': 24, 'seconds': None, 'background': None, 'background_brightness': 35,
             'start': None, 'end': None, 'repeat': {'every_scenes': 3}}
 
