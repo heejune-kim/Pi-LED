@@ -33,11 +33,48 @@
 | `PATCH /v1/messages/{id}` | 보낸 항목만 수정 | 200 |
 | `PUT /v1/messages/{id}` | 전체 교체(빠진 항목은 기본값) | 200 |
 | `DELETE /v1/messages/{id}` | 삭제 `{"deleted": id}` | 200 |
+| `GET /v1/messages/{id}/preview` | 패널에 나오는 모습을 프레임으로(2.1절) | 200 |
 | `GET /v1/backgrounds?q=` | 배경 장면 이름과 클립 id(최대 100개, `q` 로 검색) | 200 |
 | `GET /v1/defaults` | 기본값 | 200 |
 | `GET /v1/indoor` | 실내 온습도와 움직임(2절) | 200 |
 
-오류는 `{"error": "이유"}`: 400(형식·값), 401(토큰), 404(없는 id·경로), 405(메서드), 500(저장 실패).
+오류는 `{"error": "이유"}`: 400(형식·값), 401(토큰), 404(없는 id·경로), 405(메서드), 429(다른 미리보기를 만드는 중), 500(저장·미리보기 실패).
+
+### 2.1 미리보기 `GET /v1/messages/{id}/preview`
+
+등록한 문구가 패널에 **어떤 프레임으로, 초당 몇 장, 몇 초 동안** 나오는지 돌려준다. 패널과 같은 코드로 그린다. `enabled`·`start`·`end`·`repeat` 와 상관없이 만들 수 있다.
+
+| 매개변수 | 기본값 | 설명 |
+|---|---|---|
+| `fps` | `10` | 미리보기로 뽑을 초당 프레임 1~30. 프레임이 600장을 넘으면 자동으로 낮춘다(`preview_fps` 확인) |
+| `format` | `json` | `json`: 프레임 자료. `apng`: 움직이는 PNG(`<img>` 로 바로 재생, 반복) |
+| `scale` | `1` | `apng` 의 확대 배율 1~8 (`json` 은 항상 64x32) |
+
+    {"id": "1a2b3c4d", "width": 64, "height": 32,
+     "duration_seconds": 8.0, "display_fps": 60, "display_frames": 480,
+     "preview_fps": 10, "frame_count": 80,
+     "pixel_format": "rgb888", "encoding": "zlib+base64",
+     "frames": [{"t_ms": 0, "data": "eJzt..."}, {"t_ms": 100, "data": "..."}]}
+
+- `duration_seconds`: 패널에 머무는 시간. `display_fps`: 패널 렌더링 속도. `display_frames`: 그 시간 동안 패널에 보내는 장 수.
+- `data`: base64 → zlib 해제 → 6144바이트(64x32, 왼쪽 위부터 행 순서, 픽셀당 R,G,B).
+- 색은 밝기·감마를 적용하기 전 값이다. 실제 LED 는 설정 밝기만큼 어둡게 보인다.
+- 만드는 데 파이에서 몇 초 걸린다(클라이언트 제한 시간 60초 권장). 한 번에 하나만 만들며, 겹치면 429.
+- `apng` 도 `Authorization` 헤더가 필요하므로 웹에서는 받아서(blob) 표시한다.
+
+재생 예(JavaScript, `ctx` 는 64x32 canvas):
+
+    const r = await (await fetch(url, {headers})).json();
+    const frames = await Promise.all(r.frames.map(async f => {
+      const bytes = Uint8Array.from(atob(f.data), c => c.charCodeAt(0));
+      const raw = new Uint8Array(await new Response(new Blob([bytes]).stream()
+          .pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+      const img = new ImageData(r.width, r.height);
+      for (let i = 0; i < r.width * r.height; i++) img.data.set([raw[3*i], raw[3*i+1], raw[3*i+2], 255], 4*i);
+      return img;
+    }));
+    let n = 0;
+    setInterval(() => ctx.putImageData(frames[n++ % frames.length], 0, 0), 1000 / r.preview_fps);
 
 ### 실내 정보 `GET /v1/indoor`
 

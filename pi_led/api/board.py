@@ -9,6 +9,22 @@ from pi_led.scenes.board import BoardMessage
 log = logging.getLogger('pi_led.api')
 
 
+def build_scene(key, body, media, width, height):
+    """저장된 문구 → 장면. 패널 표시와 API 미리보기가 같이 쓴다. media: 클립 id → 경로."""
+    background = body['background']
+    if background is not None:
+        name = background
+        if background.startswith('clip.'):
+            path = media(background)
+            name = path and 'media:%s' % path            # 지워진 클립이면 배경 없이
+        background = name and scenes.create(name, width, height, int(key, 16) & 0xFFFF)
+    return BoardMessage(width, height,
+                        chars=markup.parse(body['text'], markup.color_of(body['color'])),
+                        mode=body['mode'], direction=body['direction'], speed=body['speed'],
+                        seconds=body['seconds'], background=background,
+                        brightness=body['background_brightness'])
+
+
 class Board:
     def __init__(self, store, width, height, clock, monotonic=time.monotonic, media=None):
         self.store, self.width, self.height = store, width, height
@@ -55,19 +71,7 @@ class Board:
         self._next()
 
     def _build(self, key, body):
-        background = body['background']
-        if background is not None:
-            name = background
-            if background.startswith('clip.'):
-                path = self.media(background)
-                name = path and 'media:%s' % path            # 지워진 클립이면 배경 없이
-            background = name and scenes.create(name, self.width, self.height,
-                                                int(key, 16) & 0xFFFF)
-        return BoardMessage(self.width, self.height,
-                            chars=markup.parse(body['text'], markup.color_of(body['color'])),
-                            mode=body['mode'], direction=body['direction'], speed=body['speed'],
-                            seconds=body['seconds'], background=background,
-                            brightness=body['background_brightness'])
+        return build_scene(key, body, self.media, self.width, self.height)
 
     def _next(self):
         self.current, self.elapsed_ms = None, 0.0

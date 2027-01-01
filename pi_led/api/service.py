@@ -7,6 +7,7 @@ from pathlib import Path
 
 from pi_led.api import server
 from pi_led.api.board import Board
+from pi_led.api.preview import Previewer
 from pi_led.api.store import Store
 from pi_led.gfx import kfont
 
@@ -63,7 +64,8 @@ def _attach(engine, root):
     engine.board = Board(store, engine.frame.width, engine.frame.height, engine.clock,
                          media=clips.cached)
     server.start(store, settings, engine.stop, clips.names,
-                 engine.indoor.status if engine.indoor else None)
+                 engine.indoor.status if engine.indoor else None,
+                 Previewer(clips, engine.frame.width, engine.frame.height, engine.fps))
 
 
 def setup(local, bind=None, port=8065):

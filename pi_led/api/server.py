@@ -6,6 +6,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
+from pi_led.api.preview import DEFAULT_FPS, FORMATS, MAX_FPS, Busy
 from pi_led.api.store import BACKGROUNDS, DEFAULTS, MAX_MESSAGES
 
 log = logging.getLogger('pi_led.api')
@@ -39,7 +40,7 @@ class Limited(ThreadingHTTPServer):
             self.slots.release()
 
 
-def make_server(store, token, bind, port, clips=lambda: [], indoor=None):
+def make_server(store, token, bind, port, clips=lambda: [], indoor=None, preview=None):
     if not isinstance(token, str) or len(token) < MIN_TOKEN:
         raise ValueError('api token must be at least %d characters' % MIN_TOKEN)
     expected = ('Bearer ' + token).encode('utf-8')
@@ -55,10 +56,13 @@ def make_server(store, token, bind, port, clips=lambda: [], indoor=None):
 
         def _send(self, code, body=None):
             data = b'' if body is None else json.dumps(body, ensure_ascii=False).encode('utf-8')
+            self._send_bytes(code, data, 'application/json; charset=utf-8')
+
+        def _send_bytes(self, code, data, content_type):
             if code >= 400:
                 self.close_connection = True           # 읽지 않은 본문이 남을 수 있다
             self.send_response(code)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
+            self.send_header('Content-Type', content_type)
             self.send_header('Content-Length', str(len(data)))
             self.send_header('Cache-Control', 'no-store')
             if self.close_connection:
@@ -77,6 +81,26 @@ def make_server(store, token, bind, port, clips=lambda: [], indoor=None):
                 raise ValueError('body must be 1..%d bytes' % MAX_BODY)
             return json.loads(self.rfile.read(length).decode('utf-8'))
 
+        def _preview(self, key, query):
+            item = store.get(key)
+            if item is None:
+                return self._fail(404, 'no such message')
+            if preview is None:
+                return self._fail(404, 'preview is not available')
+            options = {k: v[0] for k, v in parse_qs(query).items()}
+            if set(options) - {'fps', 'format', 'scale'}:
+                raise ValueError('use fps, format, scale')
+            fps, scale = int(options.get('fps', DEFAULT_FPS)), int(options.get('scale', 1))
+            form = options.get('format', 'json')
+            if not 1 <= fps <= MAX_FPS or not 1 <= scale <= 8 or form not in FORMATS:
+                raise ValueError('fps 1..%d, scale 1..8, format json or apng' % MAX_FPS)
+            try:
+                data = preview(item, fps, form, scale)
+            except Busy:
+                return self._fail(429, 'another preview is being made; try again shortly')
+            return self._send_bytes(200, data,
+                                    'image/apng' if form == 'apng' else 'application/json')
+
         def _route(self):
             given = self.headers.get('Authorization', '').encode('utf-8', 'replace')
             if not hmac.compare_digest(given, expected):
@@ -91,6 +115,10 @@ def make_server(store, token, bind, port, clips=lambda: [], indoor=None):
                     if method == 'POST':
                         return self._send(201, store.add(self._body()))
                     return self._fail(405, 'use GET or POST')
+                if len(parts) == 4 and parts[:2] == ['v1', 'messages'] and parts[3] == 'preview':
+                    if method != 'GET':
+                        return self._fail(405, 'use GET')
+                    return self._preview(parts[2], url.query)
                 if len(parts) == 3 and parts[:2] == ['v1', 'messages']:
                     key = parts[2]
                     if method == 'GET':
@@ -121,8 +149,8 @@ def make_server(store, token, bind, port, clips=lambda: [], indoor=None):
             except (ValueError, UnicodeError, RecursionError) as exc:
                 return self._fail(400, str(exc)[:200])
             except OSError:
-                log.exception('api storage error')
-                return self._fail(500, 'cannot save')
+                log.exception('api storage or preview error')
+                return self._fail(500, 'cannot complete the request')
 
         do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = _route
 
@@ -131,13 +159,14 @@ def make_server(store, token, bind, port, clips=lambda: [], indoor=None):
     return server
 
 
-def start(store, settings, stop, clips, indoor=None):
+def start(store, settings, stop, clips, indoor=None, preview=None):
     """settings: {'bind': [주소], 'port', 'token'}. 주소가 아직 없으면(부팅 직후) 다시 시도한다."""
     def serve(address):
         while not stop.is_set():
             try:
                 server = make_server(store, settings.get('token'), address,
-                                     settings.get('port', 8065), clips, indoor)
+                                     settings.get('port', 8065), clips, indoor,
+                                     preview)
             except OSError as exc:
                 log.warning('api cannot listen on %s: %s', address, type(exc).__name__)
                 stop.wait(BIND_RETRY_S)

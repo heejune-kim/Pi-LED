@@ -1,14 +1,17 @@
+import base64
 import json
+import struct
 import tempfile
 import threading
 import unittest
+import zlib
 from datetime import datetime, timedelta
 from http.client import HTTPConnection
 from pathlib import Path
 
 from pi_led import config
-from pi_led.api import markup, server, service
-from pi_led.api.board import Board
+from pi_led.api import markup, preview, server, service
+from pi_led.api.board import Board, build_scene
 from pi_led.api.store import Store, validate
 from pi_led.gfx.frame import Frame
 from pi_led.info import indoor
@@ -226,6 +229,61 @@ class NoImpactTest(Temp):
         store.add({'text': 'A'})
         with store.lock:                       # 저장이 오래 걸리는 상황
             self.assertEqual(len(store.snapshot()), 1)
+
+
+class PreviewTest(Temp):
+    def setUp(self):
+        super().setUp()
+        self.store = Store(self.dir / 'board.json')
+        self.previewer = preview.Previewer(lambda key: None, 64, 32, 60)
+        self.server = server.make_server(self.store, TOKEN, '127.0.0.1', 0, preview=self.previewer)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def get(self, path):
+        conn = HTTPConnection('127.0.0.1', self.server.server_address[1], timeout=60)
+        conn.request('GET', path, headers={'Authorization': 'Bearer ' + TOKEN})
+        response = conn.getresponse()
+        result = response.status, response.getheader('Content-Type'), response.read()
+        conn.close()
+        return result
+
+    def test_frames_match_what_the_panel_shows(self):
+        item = self.store.add({'text': '<red>가나</red>', 'background': 'starfield', 'seconds': 4})
+        status, _, body = self.get('/v1/messages/%s/preview?fps=5' % item['id'])
+        answer = json.loads(body.decode())
+        board = Board(self.store, 64, 32, lambda: NOW)
+        board.animation_done()
+        scene = board.current[2]
+        self.assertEqual((status, answer['preview_fps'], answer['display_fps']), (200, 5, 60))
+        self.assertAlmostEqual(answer['duration_seconds'], scene.seconds, places=3)
+        self.assertEqual(answer['display_frames'], int(round(scene.seconds * 60)))
+        self.assertEqual(answer['frame_count'], len(answer['frames']))
+        third = answer['frames'][7]
+        frame = Frame()
+        scene.render(frame, third['t_ms'], Snapshot(NOW))
+        self.assertEqual(zlib.decompress(base64.b64decode(third['data'])), bytes(frame.buf))
+
+    def test_apng(self):
+        item = self.store.add({'text': '안녕', 'mode': 'news'})
+        status, kind, body = self.get('/v1/messages/%s/preview?format=apng&scale=2&fps=2' % item['id'])
+        self.assertEqual((status, kind, body[:8]), (200, 'image/apng', b'\x89PNG\r\n\x1a\n'))
+        self.assertEqual(struct.unpack('>II', body[16:24]), (128, 64))
+        self.assertEqual(body.count(b'fcTL'), struct.unpack('>I', body[body.index(b'acTL') + 4:][:4])[0])
+
+    def test_limits_and_errors(self):
+        item = self.store.add({'text': '긴 글 ' * 100, 'speed': 8})
+        meta, frames = preview.sample(build_scene(item['id'], item, None, 64, 32), 60, 30)
+        self.assertEqual(len(frames), preview.MAX_FRAMES)                  # fps 를 낮춘다
+        self.assertAlmostEqual(meta['preview_fps'] * meta['duration_seconds'], 600, delta=1)
+        path = '/v1/messages/%s/preview' % item['id']
+        for query in ('?fps=0', '?fps=31', '?scale=9', '?format=gif', '?x=1', '?fps=abc'):
+            self.assertEqual(self.get(path + query)[0], 400, query)
+        self.assertEqual(self.get('/v1/messages/ffffffff/preview')[0], 404)
+        self.previewer.slot.acquire()                      # 다른 미리보기를 만드는 중
+        self.addCleanup(self.previewer.slot.release)
+        self.assertEqual(self.get(path)[0], 429)
 
 
 class ApiTest(Temp):

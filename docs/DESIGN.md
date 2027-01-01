@@ -140,3 +140,5 @@ deploy/ config/ docs/ tests/
 | `_optional_slot`(보여줄 것이 있을 때만) | playback/program.py | 눈비·덧붙임·실내·감지·뉴스 |
 
 새 정보 화면은 `InfoPage` 를 상속하고 `scenes.REGISTRY` 에 등록한 뒤 slot 하나를 더한다. 파일 저장은 `fsutil.write_atomic`, 세로 스크롤 계산은 `gfx.text.scroll_offset`.
+
+미리보기(`api/preview.py`)는 표시와 같은 `board.build_scene` 을 쓰고, 렌더링에 영향이 적게 nice 19·코어 하나의 자식 프로세스에서 한 번에 하나만 만든다.
