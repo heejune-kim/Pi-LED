@@ -39,7 +39,9 @@ def build(cfg, items, news=None, weather=None, indoor=None):
                           for n in range(_EXTRA_PAGES)]
         if indoor is not None and interludes and n % between == 0:
             slots.append(_indoor_slot(item['id'], width, height, indoor, interludes[-1]['seconds']))
-            slots.append(_motion_slot(item['id'], width, height, indoor, interludes[-1]['seconds']))
+            if (cfg.get('indoor') or {}).get('show_motion'):       # 기본은 API 로만 제공
+                slots.append(_motion_slot(item['id'], width, height, indoor,
+                                          interludes[-1]['seconds']))
         slots.append(_content_slot(item, width, height, n + 1))
     return slots
 

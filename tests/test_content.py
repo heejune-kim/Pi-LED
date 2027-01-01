@@ -378,7 +378,9 @@ class MotionPageTest(unittest.TestCase):
             cfg = dict(config.load(ROOT / 'config' / 'example.json'), news=None)
             items = [{'id': 'a', 'type': 'scene', 'scene': 'fire', 'seconds': 5}]
             for source, shown in ((again, True), (indoor.Provider(self.ADDRESS), False)):
-                slot = [s for s in program.build(cfg, items, indoor=source) if s.id == 'motion@a'][0]
+                self.assertNotIn('motion@a', [s.id for s in program.build(cfg, items, indoor=source)])
+                on = dict(cfg, indoor={'show_motion': True})
+                slot = [s for s in program.build(on, items, indoor=source) if s.id == 'motion@a'][0]
                 self.assertEqual(slot.make() is not None, shown)
 
 

@@ -1,5 +1,7 @@
 # 작업 인수인계
 
+- 2027-01-01: 패널의 "최근 감지" 화면은 끔(사용자 요청, `show_motion` 으로 켬). 움직임은 API 로만 제공.
+
 ## 2027-01-01 API 외부 공개
 
 - 게이트웨이(FAMILY-HUB nginx) routes/pi-led.conf 추가, zz-duckdns.conf 에 include 한 줄(백업 .bak.*). reload 만 했다.

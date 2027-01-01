@@ -118,7 +118,7 @@ deploy/ config/ docs/ tests/
 
 ## 실내 화면
 
-`info/indoor.py`(수신 스레드) → `scenes/indoor.py`. 날씨 묶음 뒤에 한 장, 같은 표시 시간. 그다음 "최근 감지" 한 장(`scenes/motion.py`, 날짜·시각, 감지 중이면 초록)이 이어지고, 같은 값을 `GET /v1/indoor` 로도 준다. 마지막 시각 하나만 `local/motion.json` 에 둔다.
+`info/indoor.py`(수신 스레드) → `scenes/indoor.py`. 날씨 묶음 뒤에 한 장, 같은 표시 시간. 움직임 값은 `GET /v1/indoor` 로만 준다. "최근 감지" 화면(`scenes/motion.py`)은 `indoor.json` 에 `"show_motion": true` 일 때만 나온다. 마지막 시각 하나만 `local/motion.json` 에 둔다.
 
 ## 문구 API
 
