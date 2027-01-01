@@ -6,7 +6,7 @@
 
 | 어디서 | 기본 주소(BASE) |
 |---|---|
-| **외부(앱)** | `https://<게이트웨이 도메인>:8081/api/pi-led` |
+| 외부(**지금은 닫힘**, 7절로 열 수 있음) | `https://<게이트웨이 도메인>:8081/api/pi-led` |
 | Tailscale | `http://<파이 tailscale 주소>:8065` |
 | 파이 내부 | `http://127.0.0.1:8065` |
 
@@ -93,7 +93,7 @@
 
 ## 6. 예
 
-    BASE=https://<게이트웨이 도메인>:8081/api/pi-led
+    BASE=http://127.0.0.1:8065        # 파이 안의 서비스(FamilyHub 백엔드 등)
     AUTH="Authorization: Bearer $PI_LED_TOKEN"
     JSON="Content-Type: application/json"
 
